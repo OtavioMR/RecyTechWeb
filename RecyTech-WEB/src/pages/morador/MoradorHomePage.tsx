@@ -1,12 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ChevronRight } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { OrderTimeline } from '@/components/shared/OrderTimeline';
-import { UserAvatar } from '@/components/shared/UserAvatar';
-import { Button } from '@/components/ui/Button';
+import { Link } from 'react-router-dom';
 import { StatusPill } from '@/components/ui/StatusPill';
 import { authService } from '@/features/auth/auth.service';
 import { AddressFormDialog } from '@/features/morador/AddressFormDialog';
-import { CancelPedidoDialog } from '@/features/morador/CancelPedidoDialog';
 import { moradorService } from '@/features/morador/morador.service';
 import { StepLocation, type QuickLocationDraft } from '@/features/morador/wizard/StepLocation';
 import { StepMaterials } from '@/features/morador/wizard/StepMaterials';
@@ -24,15 +22,12 @@ import {
   reverseGeocode,
   type PlaceSuggestion,
 } from '@/lib/geocoding';
-import { formatAddressLine, formatDateTime } from '@/lib/maps';
 import { LIVE_POLLING_MS } from '@/lib/queryClient';
-import { getVolumeMeta } from '@/lib/volume';
 import {
   QuantidadeItem,
   StatusPedido,
   type CreateEnderecoPayload,
   type EnderecoUsuario,
-  type Pedido,
 } from '@/types/api';
 
 const ACTIVE_STATUSES = new Set<StatusPedido>([
@@ -81,7 +76,6 @@ export function MoradorHomePage() {
   const [gpsAddressDraft, setGpsAddressDraft] = useState<Partial<CreateEnderecoPayload> | undefined>(
     undefined,
   );
-  const [cancelTarget, setCancelTarget] = useState<Pedido | null>(null);
 
   const tiposQuery = useQuery({
     queryKey: ['public', 'tipos-lixo'],
@@ -333,6 +327,12 @@ export function MoradorHomePage() {
     }
   };
 
+  useEffect(() => {
+    if (!locationError) return;
+    const timer = window.setTimeout(() => setLocationError(null), 6000);
+    return () => window.clearTimeout(timer);
+  }, [locationError]);
+
   // Limpa selectedEnderecoId caso o endereço selecionado tenha sido removido
   useEffect(() => {
     if (
@@ -444,18 +444,6 @@ export function MoradorHomePage() {
     },
     onError: (err) => {
       setSubmitError(parseApiError(err).message || 'Não foi possível criar sua solicitação.');
-    },
-  });
-
-  const cancelMutation = useMutation({
-    mutationFn: ({ id, motivo }: { id: number; motivo?: string }) =>
-      moradorService.cancelarPedido(id, { motivoCancelamento: motivo }),
-    onSuccess: () => {
-      setCancelTarget(null);
-      void qc.invalidateQueries({ queryKey: ['morador', 'pedidos'] });
-    },
-    onError: () => {
-      setCancelTarget(null);
     },
   });
 
@@ -704,92 +692,27 @@ export function MoradorHomePage() {
     });
   };
 
-  const canCancelActive =
-    activePedido &&
-    (activePedido.status === StatusPedido.PENDENTE ||
-      activePedido.status === StatusPedido.ACEITO);
-
   return (
     <div className="space-y-4">
-      {/* Acompanhamento ao vivo caso exista coleta em andamento */}
+      {/* Banner compacto caso exista coleta em andamento */}
       {step === 1 && activePedido && (
-        <section
-          aria-label="Coleta em andamento"
-          className="rounded-2xl border border-emerald/35 bg-surface p-4 shadow-xs"
+        <Link
+          to={`/morador/coletas?detalhes=${activePedido.id}`}
+          aria-label={`Ver detalhes da coleta #${activePedido.id} em andamento`}
+          className="group flex items-center justify-between gap-3 rounded-2xl border border-emerald/40 bg-surface px-4 py-3 shadow-xs transition-all duration-200 hover:border-emerald/65 hover:bg-surface-subtle/40 hover:shadow-md active:scale-[0.99] active:shadow-none"
         >
-          <div className="flex flex-wrap items-start justify-between gap-2.5">
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="font-display text-base font-bold text-forest">
-                  Coleta #{activePedido.id} em andamento
-                </h2>
-                <StatusPill status={activePedido.status} />
-              </div>
-              <p className="mt-0.5 text-xs text-muted tabular-nums">
-                Solicitada em {formatDateTime(activePedido.criadoEm)}
-              </p>
-            </div>
-
-            {canCancelActive && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setCancelTarget(activePedido)}
-              >
-                Cancelar solicitação
-              </Button>
-            )}
+          <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+            <span className="relative flex h-2.5 w-2.5 shrink-0" aria-hidden="true">
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald opacity-75" />
+              <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald" />
+            </span>
+            <span className="font-display text-sm font-bold text-forest sm:text-base">
+              Coleta em andamento
+            </span>
+            <StatusPill status={activePedido.status} />
           </div>
-
-          <div className="mt-3.5">
-            <OrderTimeline
-              status={activePedido.status}
-              cancelReason={activePedido.motivoCancelamento}
-            />
-          </div>
-
-          <div className="mt-3.5 grid gap-3 border-t border-border pt-3 sm:grid-cols-2">
-            <div>
-              <p className="text-[11px] font-medium uppercase tracking-wide text-muted">
-                Endereço de retirada
-              </p>
-              <p className="mt-0.5 text-sm font-medium text-ink">
-                {formatAddressLine(activePedido.endereco)}
-              </p>
-            </div>
-            <div>
-              <p className="text-[11px] font-medium uppercase tracking-wide text-muted">
-                Catador responsável
-              </p>
-              <div className="mt-0.5 flex items-center gap-2">
-                {activePedido.catador && (
-                  <UserAvatar
-                    name={activePedido.catador.nomeCompleto}
-                    avatarUrl={activePedido.catador.avatarUrl}
-                    size="sm"
-                  />
-                )}
-                <p className="text-sm text-ink">
-                  {activePedido.catador
-                    ? activePedido.catador.nomeCompleto
-                    : 'Aguardando catador próximo aceitar'}
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <div className="mt-3 flex flex-wrap gap-1.5 border-t border-border pt-3">
-            {activePedido.itens.map((item) => (
-              <span
-                key={item.id}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-surface-subtle px-2.5 py-1 text-xs text-forest"
-              >
-                <span className="font-semibold">{item.tipoLixo.nome}</span>
-                <span className="text-muted">({getVolumeMeta(item.quantidade).shortLabel})</span>
-              </span>
-            ))}
-          </div>
-        </section>
+          <ChevronRight className="h-4 w-4 shrink-0 text-muted transition-transform duration-200 group-hover:translate-x-0.5 group-hover:text-emerald" />
+        </Link>
       )}
 
       {/* Fluxo de 4 Etapas */}
@@ -805,6 +728,7 @@ export function MoradorHomePage() {
           onUpdateQuickLocationField={handleUpdateQuickLocationField}
           onEditQuickLocationDetails={handleEditQuickLocationDetails}
           locationError={locationError}
+          onDismissLocationError={() => setLocationError(null)}
           mapCenter={mapCenter}
           mapZoom={mapZoom}
           markerPosition={markerPosition}
@@ -916,19 +840,6 @@ export function MoradorHomePage() {
         initialValues={gpsAddressDraft}
         defaultFavorito={enderecos.length === 0}
         onSuccess={handleAddressCreated}
-      />
-
-      <CancelPedidoDialog
-        open={Boolean(cancelTarget)}
-        onOpenChange={(open) => {
-          if (!open) setCancelTarget(null);
-        }}
-        isLoading={cancelMutation.isPending}
-        onConfirm={(motivo) => {
-          if (cancelTarget) {
-            cancelMutation.mutate({ id: cancelTarget.id, motivo });
-          }
-        }}
       />
     </div>
   );

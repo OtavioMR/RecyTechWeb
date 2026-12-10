@@ -46,3 +46,11 @@ const VOLUME_MAP: Record<QuantidadeItem, VolumeMeta> = VOLUME_OPTIONS.reduce(
 export function getVolumeMeta(quantidade: QuantidadeItem): VolumeMeta {
   return VOLUME_MAP[quantidade] ?? VOLUME_OPTIONS[1];
 }
+
+/**
+ * Indica se todos os itens compartilham o mesmo nível de volume.
+ */
+export function hasUniformVolume(quantidades: QuantidadeItem[]): boolean {
+  if (quantidades.length <= 1) return true;
+  return quantidades.every((q) => q === quantidades[0]);
+}

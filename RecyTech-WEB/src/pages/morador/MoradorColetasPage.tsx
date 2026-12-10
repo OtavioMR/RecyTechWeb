@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ClipboardList, Eye } from 'lucide-react';
-import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { OrderTimeline } from '@/components/shared/OrderTimeline';
 import { UserAvatar } from '@/components/shared/UserAvatar';
 import { Button } from '@/components/ui/Button';
@@ -14,7 +14,7 @@ import { moradorService } from '@/features/morador/morador.service';
 import { parseApiError } from '@/lib/errors';
 import { formatAddressLine, formatDateTime } from '@/lib/maps';
 import { LIVE_POLLING_MS } from '@/lib/queryClient';
-import { getVolumeMeta } from '@/lib/volume';
+import { getVolumeMeta, hasUniformVolume } from '@/lib/volume';
 import { StatusPedido, type Pedido } from '@/types/api';
 
 const ACTIVE_STATUSES = new Set<StatusPedido>([
@@ -30,6 +30,7 @@ const ACTIVE_STATUSES = new Set<StatusPedido>([
  */
 export function MoradorColetasPage() {
   const qc = useQueryClient();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [detailPedido, setDetailPedido] = useState<Pedido | null>(null);
   const [cancelTarget, setCancelTarget] = useState<Pedido | null>(null);
 
@@ -42,6 +43,17 @@ export function MoradorColetasPage() {
     },
     refetchIntervalInBackground: false,
   });
+
+  useEffect(() => {
+    const detalhesParam = searchParams.get('detalhes');
+    if (!detalhesParam || !pedidosQuery.isSuccess) return;
+
+    const found = pedidosQuery.data.find((p) => String(p.id) === detalhesParam);
+    if (found) {
+      setDetailPedido(found);
+    }
+    setSearchParams({}, { replace: true });
+  }, [searchParams, setSearchParams, pedidosQuery.isSuccess, pedidosQuery.data]);
 
   const cancelMutation = useMutation({
     mutationFn: ({ id, motivo }: { id: number; motivo?: string }) =>
@@ -71,6 +83,7 @@ export function MoradorColetasPage() {
   const renderPedidoCard = (pedido: Pedido, isActiveCard: boolean) => {
     const canCancel =
       pedido.status === StatusPedido.PENDENTE || pedido.status === StatusPedido.ACEITO;
+    const uniformVolume = hasUniformVolume(pedido.itens.map((i) => i.quantidade));
 
     return (
       <article
@@ -104,9 +117,8 @@ export function MoradorColetasPage() {
             </Button>
             {canCancel && (
               <Button
-                variant="ghost"
+                variant="danger-outline"
                 size="sm"
-                className="text-status-cancel-fg hover:bg-status-cancel-bg"
                 onClick={() => setCancelTarget(pedido)}
               >
                 Cancelar
@@ -140,16 +152,23 @@ export function MoradorColetasPage() {
           </div>
         )}
 
-        <div className="mt-3 flex flex-wrap gap-2">
+        <div className="mt-3 flex flex-wrap items-center gap-2">
           {pedido.itens.map((item) => (
             <span
               key={item.id}
               className="inline-flex items-center gap-1.5 rounded-lg bg-surface-subtle px-2.5 py-1 text-xs font-medium text-forest"
             >
               <span>{item.tipoLixo.nome}</span>
-              <span className="text-muted">({getVolumeMeta(item.quantidade).shortLabel})</span>
+              {!uniformVolume && (
+                <span className="text-muted">({getVolumeMeta(item.quantidade).shortLabel})</span>
+              )}
             </span>
           ))}
+          {uniformVolume && pedido.itens.length > 0 && (
+            <span className="inline-flex items-center rounded-lg border border-border px-2.5 py-1 text-xs font-medium text-muted">
+              Volume: {getVolumeMeta(pedido.itens[0].quantidade).shortLabel}
+            </span>
+          )}
         </div>
       </article>
     );
@@ -257,10 +276,60 @@ export function MoradorColetasPage() {
               <p className="mt-1 text-base text-ink">{formatAddressLine(detailPedido.endereco)}</p>
             </div>
 
+            {detailPedido.itens.length > 0 && (
+              <div className="border-t border-border pt-4">
+                {(() => {
+                  const detailUniform = hasUniformVolume(
+                    detailPedido.itens.map((i) => i.quantidade),
+                  );
+                  return (
+                    <>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-sm font-medium text-muted">Materiais</p>
+                        {detailUniform && (
+                          <span className="text-xs font-medium text-muted">
+                            Volume: {getVolumeMeta(detailPedido.itens[0].quantidade).label}
+                          </span>
+                        )}
+                      </div>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {detailPedido.itens.map((item) => (
+                          <span
+                            key={item.id}
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-surface-subtle px-2.5 py-1 text-xs font-medium text-forest"
+                          >
+                            <span>{item.tipoLixo.nome}</span>
+                            {!detailUniform && (
+                              <span className="text-muted">
+                                ({getVolumeMeta(item.quantidade).shortLabel})
+                              </span>
+                            )}
+                          </span>
+                        ))}
+                      </div>
+                    </>
+                  );
+                })()}
+              </div>
+            )}
+
             {detailPedido.observacao && (
               <div className="border-t border-border pt-4">
                 <p className="text-sm font-medium text-muted">Observação</p>
                 <p className="mt-1 text-base text-ink">{detailPedido.observacao}</p>
+              </div>
+            )}
+
+            {(detailPedido.status === StatusPedido.PENDENTE ||
+              detailPedido.status === StatusPedido.ACEITO) && (
+              <div className="flex justify-end border-t border-border pt-4">
+                <Button
+                  variant="danger-outline"
+                  size="sm"
+                  onClick={() => setCancelTarget(detailPedido)}
+                >
+                  Cancelar solicitação
+                </Button>
               </div>
             )}
           </div>

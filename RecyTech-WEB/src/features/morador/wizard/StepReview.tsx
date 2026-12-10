@@ -4,7 +4,7 @@ import { MaterialIcon } from '@/components/shared/MaterialIcon';
 import { Button } from '@/components/ui/Button';
 import { Textarea } from '@/components/ui/Input';
 import { StepIndicator } from '@/features/morador/wizard/StepIndicator';
-import { getVolumeMeta } from '@/lib/volume';
+import { getVolumeMeta, hasUniformVolume } from '@/lib/volume';
 import type { EnderecoUsuario, QuantidadeItem, TipoLixo } from '@/types/api';
 
 interface StepReviewProps {
@@ -42,6 +42,9 @@ export function StepReview({
   onBack,
   onConfirm,
 }: StepReviewProps) {
+  const itemVolumes = selectedTipos.map((t) => perMaterialVolume[t.id] ?? defaultVolume);
+  const uniformVolume = hasUniformVolume(itemVolumes);
+
   return (
     <section className="space-y-5 rounded-2xl border border-border bg-surface p-4 shadow-sm sm:p-6">
       <StepIndicator
@@ -103,9 +106,16 @@ export function StepReview({
                 <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-teal/15 text-teal">
                   <Package className="h-4 w-4" />
                 </span>
-                <span className="text-xs font-bold uppercase tracking-wide text-teal">
-                  Materiais e quantidade
-                </span>
+                <div>
+                  <span className="block text-xs font-bold uppercase tracking-wide text-teal">
+                    Materiais e quantidade
+                  </span>
+                  {uniformVolume && selectedTipos.length > 0 && (
+                    <span className="block text-xs font-medium text-muted">
+                      {getVolumeMeta(itemVolumes[0]).label}
+                    </span>
+                  )}
+                </div>
               </div>
               <button
                 type="button"
@@ -128,7 +138,9 @@ export function StepReview({
                     <MaterialIcon name={tipo.nome} size="sm" />
                     <div className="min-w-0">
                       <p className="truncate text-sm font-semibold text-forest">{tipo.nome}</p>
-                      <p className="truncate text-xs text-muted">{meta.label}</p>
+                      {!uniformVolume && (
+                        <p className="truncate text-xs text-muted">{meta.label}</p>
+                      )}
                     </div>
                   </div>
                 );

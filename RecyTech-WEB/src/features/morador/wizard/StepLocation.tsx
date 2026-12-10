@@ -45,6 +45,7 @@ interface StepLocationProps {
   onUpdateQuickLocationField: (field: 'numero' | 'complemento', value: string) => void;
   onEditQuickLocationDetails: () => void;
   locationError: string | null;
+  onDismissLocationError?: () => void;
   mapCenter: [number, number];
   mapZoom?: number;
   markerPosition: [number, number] | null;
@@ -77,6 +78,7 @@ export function StepLocation({
   onUpdateQuickLocationField,
   onEditQuickLocationDetails,
   locationError,
+  onDismissLocationError,
   mapCenter,
   mapZoom = 15,
   markerPosition,
@@ -253,11 +255,24 @@ export function StepLocation({
       </div>
 
       {/* Card único e limpo de Local da retirada */}
-      <section className="relative z-10 -mt-4 space-y-3.5 rounded-t-3xl rounded-b-2xl border border-border bg-surface p-4 shadow-md sm:mt-0 sm:rounded-2xl sm:p-5 sm:shadow-sm">
+      <section className="relative z-10 space-y-3.5 rounded-2xl border border-border bg-surface p-4 shadow-sm sm:p-5">
         {locationError && (
-          <p role="status" className="text-xs font-medium text-amber-600">
-            {locationError}
-          </p>
+          <div
+            role="status"
+            className="flex items-start justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-700 dark:text-amber-400"
+          >
+            <span className="leading-relaxed">{locationError}</span>
+            {onDismissLocationError && (
+              <button
+                type="button"
+                onClick={onDismissLocationError}
+                aria-label="Fechar aviso"
+                className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-amber-700/80 transition-colors hover:bg-amber-500/20 hover:text-amber-900 dark:text-amber-400 dark:hover:text-amber-200"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
         )}
 
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
