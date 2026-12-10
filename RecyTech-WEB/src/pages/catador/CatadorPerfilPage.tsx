@@ -1,10 +1,9 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Camera, Trash2 } from 'lucide-react';
+import { Camera, LogOut, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useNavigate } from 'react-router-dom';
-import { toast } from 'sonner';
 import { z } from 'zod';
 import { AvatarCropDialog } from '@/components/shared/AvatarCropDialog';
 import { UserAvatar } from '@/components/shared/UserAvatar';
@@ -17,7 +16,7 @@ import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { useAuth } from '@/features/auth/AuthContext';
 import { catadorService } from '@/features/catador/catador.service';
 import { validateAvatarFile } from '@/lib/avatar';
-import { parseApiError, showApiErrorToast } from '@/lib/errors';
+import { parseApiError } from '@/lib/errors';
 import { formatPhoneInput } from '@/lib/maps';
 
 const accountSchema = z.object({
@@ -50,6 +49,10 @@ export function CatadorPerfilPage() {
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [pendingAvatarFile, setPendingAvatarFile] = useState<File | null>(null);
+  const [avatarFeedback, setAvatarFeedback] = useState<{ type: 'ok' | 'error'; text: string } | null>(null);
+  const [accountFeedback, setAccountFeedback] = useState<{ type: 'ok' | 'error'; text: string } | null>(null);
+  const [contactFeedback, setContactFeedback] = useState<{ type: 'ok' | 'error'; text: string } | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const meQuery = useQuery({
@@ -80,36 +83,42 @@ export function CatadorPerfilPage() {
   const updateAccountMutation = useMutation({
     mutationFn: catadorService.updateMe,
     onSuccess: async () => {
-      toast.success('Dados de acesso atualizados.');
+      setAccountFeedback({ type: 'ok', text: 'Dados de acesso atualizados.' });
       accountForm.setValue('senha', '');
       await qc.invalidateQueries({ queryKey: ['catador', 'me'] });
       await refreshSession();
     },
     onError: (err) => {
-      showApiErrorToast(err, 'Não foi possível atualizar os dados da conta.');
+      setAccountFeedback({
+        type: 'error',
+        text: parseApiError(err).message || 'Não foi possível atualizar os dados da conta.',
+      });
     },
   });
 
   const updateContactMutation = useMutation({
     mutationFn: catadorService.updateDadosContato,
     onSuccess: async () => {
-      toast.success('Telefone atualizado.');
+      setContactFeedback({ type: 'ok', text: 'Telefone atualizado.' });
       await qc.invalidateQueries({ queryKey: ['catador', 'me'] });
     },
     onError: (err) => {
-      showApiErrorToast(err, 'Não foi possível atualizar o telefone.');
+      setContactFeedback({
+        type: 'error',
+        text: parseApiError(err).message || 'Não foi possível atualizar o telefone.',
+      });
     },
   });
 
   const deleteAccountMutation = useMutation({
     mutationFn: catadorService.deleteMe,
     onSuccess: () => {
-      toast.success('Sua conta de catador foi removida.');
       logout();
       navigate('/', { replace: true });
     },
     onError: (err) => {
-      showApiErrorToast(err, 'Não foi possível remover sua conta.');
+      setDeleteDialogOpen(false);
+      setDeleteError(parseApiError(err).message || 'Não foi possível remover sua conta.');
     },
   });
 
@@ -118,26 +127,32 @@ export function CatadorPerfilPage() {
     e.target.value = '';
     if (!file) return;
 
+    setAvatarFeedback(null);
     try {
       validateAvatarFile(file);
       setPendingAvatarFile(file);
     } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : 'Não foi possível ler a imagem selecionada.',
-      );
+      setAvatarFeedback({
+        type: 'error',
+        text: error instanceof Error ? error.message : 'Não foi possível ler a imagem selecionada.',
+      });
     }
   };
 
   const handleConfirmAvatarCrop = async (dataUrl: string) => {
     setUploadingAvatar(true);
+    setAvatarFeedback(null);
     try {
       await catadorService.updateMe({ avatarUrl: dataUrl });
       await qc.invalidateQueries({ queryKey: ['catador', 'me'] });
       await refreshSession();
-      toast.success('Foto de perfil atualizada.');
+      setAvatarFeedback({ type: 'ok', text: 'Foto de perfil atualizada.' });
       setPendingAvatarFile(null);
     } catch (error) {
-      showApiErrorToast(error, 'Não foi possível atualizar sua foto.');
+      setAvatarFeedback({
+        type: 'error',
+        text: parseApiError(error).message || 'Não foi possível atualizar sua foto.',
+      });
     } finally {
       setUploadingAvatar(false);
     }
@@ -145,16 +160,25 @@ export function CatadorPerfilPage() {
 
   const handleRemoveAvatar = async () => {
     setUploadingAvatar(true);
+    setAvatarFeedback(null);
     try {
       await catadorService.updateMe({ avatarUrl: null });
       await qc.invalidateQueries({ queryKey: ['catador', 'me'] });
       await refreshSession();
-      toast.success('Foto de perfil removida.');
+      setAvatarFeedback({ type: 'ok', text: 'Foto de perfil removida.' });
     } catch (error) {
-      showApiErrorToast(error, 'Não foi possível remover a foto.');
+      setAvatarFeedback({
+        type: 'error',
+        text: parseApiError(error).message || 'Não foi possível remover a foto.',
+      });
     } finally {
       setUploadingAvatar(false);
     }
+  };
+
+  const handleLogout = () => {
+    logout();
+    navigate('/', { replace: true });
   };
 
   if (meQuery.isLoading) {
@@ -179,52 +203,65 @@ export function CatadorPerfilPage() {
         </p>
       </div>
 
-      <section className="flex flex-col items-start justify-between gap-4 rounded-2xl border border-border bg-surface p-6 sm:flex-row sm:items-center">
-        <div className="flex items-center gap-4">
-          <UserAvatar
-            name={meQuery.data?.nomeCompleto}
-            avatarUrl={meQuery.data?.avatarUrl}
-            size="xl"
-          />
-          <div>
-            <h2 className="font-display text-lg font-bold text-forest">
-              {meQuery.data?.nomeCompleto}
-            </h2>
-            <p className="text-sm text-muted">{meQuery.data?.dadosCatador?.email}</p>
+      <section className="space-y-3 rounded-2xl border border-border bg-surface p-4 shadow-xs sm:p-6">
+        <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
+          <div className="flex items-center gap-4">
+            <UserAvatar
+              name={meQuery.data?.nomeCompleto}
+              avatarUrl={meQuery.data?.avatarUrl}
+              size="xl"
+            />
+            <div>
+              <h2 className="font-display text-lg font-bold text-forest">
+                {meQuery.data?.nomeCompleto}
+              </h2>
+              <p className="text-sm text-muted">{meQuery.data?.dadosCatador?.email}</p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={handleAvatarSelected}
+            />
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              isLoading={uploadingAvatar}
+              leftIcon={<Camera className="h-4 w-4" />}
+              onClick={() => fileInputRef.current?.click()}
+            >
+              Alterar foto
+            </Button>
+            {meQuery.data?.avatarUrl && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={uploadingAvatar}
+                leftIcon={<Trash2 className="h-4 w-4" />}
+                onClick={() => void handleRemoveAvatar()}
+              >
+                Remover
+              </Button>
+            )}
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/*"
-            className="hidden"
-            onChange={handleAvatarSelected}
-          />
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            isLoading={uploadingAvatar}
-            leftIcon={<Camera className="h-4 w-4" />}
-            onClick={() => fileInputRef.current?.click()}
+        {avatarFeedback && (
+          <p
+            role="status"
+            className={`text-xs font-medium ${
+              avatarFeedback.type === 'ok' ? 'text-teal' : 'text-status-cancel-fg'
+            }`}
           >
-            Alterar foto
-          </Button>
-          {meQuery.data?.avatarUrl && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              disabled={uploadingAvatar}
-              leftIcon={<Trash2 className="h-4 w-4" />}
-              onClick={() => void handleRemoveAvatar()}
-            >
-              Remover
-            </Button>
-          )}
-        </div>
+            {avatarFeedback.text}
+          </p>
+        )}
       </section>
 
       <div className="grid gap-6 lg:grid-cols-2">
@@ -236,7 +273,7 @@ export function CatadorPerfilPage() {
               senha: values.senha?.trim() ? values.senha : undefined,
             }),
           )}
-          className="space-y-4 rounded-2xl border border-border bg-surface p-6"
+          className="space-y-4 rounded-2xl border border-border bg-surface p-4 shadow-xs sm:p-6"
           noValidate
         >
           <h2 className="font-display text-lg font-bold text-forest">Dados de acesso</h2>
@@ -262,6 +299,17 @@ export function CatadorPerfilPage() {
             {...accountForm.register('senha')}
           />
 
+          {accountFeedback && (
+            <p
+              role="status"
+              className={`text-xs font-medium ${
+                accountFeedback.type === 'ok' ? 'text-teal' : 'text-status-cancel-fg'
+              }`}
+            >
+              {accountFeedback.text}
+            </p>
+          )}
+
           <Button
             type="submit"
             variant="teal"
@@ -276,7 +324,7 @@ export function CatadorPerfilPage() {
             onSubmit={contactForm.handleSubmit((values) =>
               updateContactMutation.mutate({ telefone: values.telefone }),
             )}
-            className="space-y-4 rounded-2xl border border-border bg-surface p-6"
+            className="space-y-4 rounded-2xl border border-border bg-surface p-4 shadow-xs sm:p-6"
             noValidate
           >
             <h2 className="font-display text-lg font-bold text-forest">Telefone operacional</h2>
@@ -296,6 +344,17 @@ export function CatadorPerfilPage() {
               })}
             />
 
+            {contactFeedback && (
+              <p
+                role="status"
+                className={`text-xs font-medium ${
+                  contactFeedback.type === 'ok' ? 'text-teal' : 'text-status-cancel-fg'
+                }`}
+              >
+                {contactFeedback.text}
+              </p>
+            )}
+
             <Button
               type="submit"
               variant="secondary"
@@ -305,7 +364,7 @@ export function CatadorPerfilPage() {
             </Button>
           </form>
 
-          <section className="space-y-3 rounded-2xl border border-border bg-surface p-6">
+          <section className="space-y-3 rounded-2xl border border-border bg-surface p-4 shadow-xs sm:p-6">
             <h2 className="font-display text-lg font-bold text-forest">Aparência</h2>
             <p className="text-sm text-muted">
               Por padrão o aplicativo segue o tema do seu sistema operacional.
@@ -313,13 +372,35 @@ export function CatadorPerfilPage() {
             <ThemeToggle variant="segmented" />
           </section>
 
-          <section className="rounded-2xl border border-status-cancel-fg/25 bg-surface p-6">
+          <section className="flex flex-col justify-between gap-3 rounded-2xl border border-border bg-surface p-4 shadow-xs sm:flex-row sm:items-center sm:p-6">
+            <div>
+              <h2 className="font-display text-lg font-bold text-forest">Sessão</h2>
+              <p className="mt-0.5 text-sm text-muted">
+                Encerre sua sessão neste dispositivo com segurança.
+              </p>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              leftIcon={<LogOut className="h-4 w-4" />}
+              onClick={handleLogout}
+            >
+              Sair da conta
+            </Button>
+          </section>
+
+          <section className="rounded-2xl border border-status-cancel-fg/25 bg-surface p-4 shadow-xs sm:p-6">
             <h2 className="font-display text-lg font-bold text-status-cancel-fg">
               Excluir conta
             </h2>
             <p className="mt-1 text-base text-muted">
               Remove sua conta de catador, veículos cadastrados e dados de contato.
             </p>
+            {deleteError && (
+              <p role="alert" className="mt-2 text-xs font-medium text-status-cancel-fg">
+                {deleteError}
+              </p>
+            )}
             <div className="mt-4">
               <Button variant="danger" onClick={() => setDeleteDialogOpen(true)}>
                 Excluir minha conta

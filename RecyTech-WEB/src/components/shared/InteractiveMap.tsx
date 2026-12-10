@@ -333,7 +333,7 @@ export function InteractiveMap({
           disabled={isLocating}
           aria-label="Usar minha localização atual"
           title="Minha localização"
-          className="absolute top-3 right-3 z-10 inline-flex h-9 w-9 items-center justify-center rounded-xl border border-border bg-surface/95 text-forest shadow-md backdrop-blur-sm transition-colors duration-200 hover:bg-surface-subtle disabled:opacity-60"
+          className="absolute top-3 right-3 z-10 inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-border bg-surface/95 text-forest shadow-lg backdrop-blur-md transition-colors duration-200 hover:bg-surface-subtle disabled:opacity-60"
         >
           {isLocating ? (
             <Loader2 className="h-4 w-4 animate-spin text-emerald" />

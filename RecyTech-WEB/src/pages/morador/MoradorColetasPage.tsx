@@ -2,7 +2,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ClipboardList, Eye } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { toast } from 'sonner';
 import { OrderTimeline } from '@/components/shared/OrderTimeline';
 import { UserAvatar } from '@/components/shared/UserAvatar';
 import { Button } from '@/components/ui/Button';
@@ -12,7 +11,7 @@ import { PedidoCardSkeleton } from '@/components/ui/Skeletons';
 import { StatusPill } from '@/components/ui/StatusPill';
 import { CancelPedidoDialog } from '@/features/morador/CancelPedidoDialog';
 import { moradorService } from '@/features/morador/morador.service';
-import { parseApiError, showApiErrorToast } from '@/lib/errors';
+import { parseApiError } from '@/lib/errors';
 import { formatAddressLine, formatDateTime } from '@/lib/maps';
 import { LIVE_POLLING_MS } from '@/lib/queryClient';
 import { getVolumeMeta } from '@/lib/volume';
@@ -48,15 +47,14 @@ export function MoradorColetasPage() {
     mutationFn: ({ id, motivo }: { id: number; motivo?: string }) =>
       moradorService.cancelarPedido(id, { motivoCancelamento: motivo }),
     onSuccess: (updated) => {
-      toast.success('Solicitação cancelada.');
       setCancelTarget(null);
       if (detailPedido?.id === updated.id) {
         setDetailPedido(updated);
       }
       void qc.invalidateQueries({ queryKey: ['morador', 'pedidos'] });
     },
-    onError: (err) => {
-      showApiErrorToast(err, 'Não foi possível cancelar a coleta.');
+    onError: () => {
+      setCancelTarget(null);
     },
   });
 
@@ -78,8 +76,8 @@ export function MoradorColetasPage() {
       <article
         key={pedido.id}
         className={[
-          'rounded-2xl border bg-surface p-4',
-          isActiveCard ? 'border-emerald/40 shadow-xs' : 'border-border',
+          'rounded-2xl border bg-surface p-4 shadow-sm',
+          isActiveCard ? 'border-emerald/45' : 'border-border',
         ].join(' ')}
       >
         <div className="flex flex-wrap items-start justify-between gap-3">

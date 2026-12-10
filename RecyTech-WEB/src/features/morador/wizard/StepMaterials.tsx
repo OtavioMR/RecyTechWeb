@@ -1,4 +1,4 @@
-import { ArrowRight, Check } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check } from 'lucide-react';
 import { MaterialIcon } from '@/components/shared/MaterialIcon';
 import { Button } from '@/components/ui/Button';
 import { ErrorState } from '@/components/ui/FeedbackStates';
@@ -36,7 +36,7 @@ export function StepMaterials({
   const count = selectedIds.length;
 
   return (
-    <section className="space-y-4 rounded-2xl border border-border bg-surface p-4 shadow-xs sm:p-5">
+    <section className="space-y-5 rounded-2xl border border-border bg-surface p-4 shadow-sm sm:p-6">
       <StepIndicator
         step={2}
         title="O que você vai descartar?"
@@ -62,10 +62,10 @@ export function StepMaterials({
                 aria-pressed={selected}
                 onClick={() => onToggle(tipo.id)}
                 className={[
-                  'flex flex-col justify-between rounded-xl border p-3 text-left transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald/40',
+                  'flex flex-col justify-between rounded-2xl border p-3.5 text-left transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald/40',
                   selected
-                    ? 'border-emerald bg-status-progress-bg/60'
-                    : 'border-border bg-surface hover:bg-surface-subtle/60',
+                    ? 'border-2 border-emerald bg-status-progress-bg shadow-sm shadow-emerald/10'
+                    : 'border-border bg-surface hover:border-emerald/40 hover:bg-surface-subtle/60',
                 ].join(' ')}
               >
                 <div className="flex w-full items-start justify-between gap-2.5">
@@ -99,17 +99,25 @@ export function StepMaterials({
         </div>
       )}
 
-      <div className="flex flex-col-reverse gap-2.5 border-t border-border pt-3 sm:flex-row sm:items-center sm:justify-between">
-        <Button type="button" variant="outline" size="md" onClick={onBack}>
+      <div className="flex flex-col-reverse gap-3 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
+        <Button
+          type="button"
+          variant="outline"
+          size="lg"
+          leftIcon={<ArrowLeft className="h-4 w-4" />}
+          onClick={onBack}
+          className="w-full sm:w-auto"
+        >
           Voltar para o endereço
         </Button>
         <Button
           type="button"
           variant="primary"
-          size="md"
+          size="lg"
           disabled={count === 0}
           rightIcon={<ArrowRight className="h-4 w-4" />}
           onClick={onNext}
+          className="w-full sm:w-auto"
         >
           {count === 0
             ? 'Selecione ao menos 1 material'

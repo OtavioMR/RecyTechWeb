@@ -65,15 +65,13 @@ export function StepIndicator({
                 <span
                   aria-hidden="true"
                   className={[
-                    'inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] font-bold tabular-nums',
-                    isCompleted
-                      ? 'bg-emerald text-white'
-                      : isCurrent
-                        ? 'border border-emerald text-emerald'
-                        : 'border border-border text-muted',
+                    'inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold tabular-nums',
+                    isCompleted || isCurrent
+                      ? 'bg-emerald text-white shadow-2xs'
+                      : 'border border-border bg-surface-subtle text-muted',
                   ].join(' ')}
                 >
-                  {isCompleted ? <Check className="h-2.5 w-2.5" /> : item.step}
+                  {isCompleted ? <Check className="h-3 w-3" /> : item.step}
                 </span>
                 <span
                   className={[
@@ -92,19 +90,19 @@ export function StepIndicator({
           })}
         </ol>
 
-        <span className="shrink-0 text-xs font-semibold text-muted tabular-nums sm:hidden">
-          Passo {step}/4
+        <span className="shrink-0 rounded-full bg-emerald/12 px-2.5 py-1 text-xs font-bold text-emerald tabular-nums sm:hidden">
+          Passo {step} de 4
         </span>
       </div>
 
-      <div className="grid grid-cols-4 gap-1">
+      <div className="grid grid-cols-4 gap-1.5">
         {WIZARD_STEPS.map((item) => {
           const active = item.step <= step;
           return (
             <div
               key={item.step}
               className={[
-                'h-0.5 rounded-full transition-colors duration-200',
+                'h-1.5 rounded-full transition-colors duration-200',
                 active ? 'bg-emerald' : 'bg-border',
               ].join(' ')}
             />

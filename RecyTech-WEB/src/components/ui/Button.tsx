@@ -22,18 +22,18 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary:
-    'bg-emerald text-white hover:bg-emerald-hover focus-visible:ring-emerald/40 border border-transparent',
+    'bg-emerald text-white shadow-sm shadow-emerald/20 hover:bg-emerald-hover focus-visible:ring-emerald/40 border border-transparent',
   secondary:
-    'bg-brand-deep text-white hover:opacity-95 focus-visible:ring-emerald/40 border border-transparent',
-  teal: 'bg-teal text-white hover:bg-teal-hover focus-visible:ring-teal/40 border border-transparent',
+    'bg-brand-deep text-white shadow-sm hover:opacity-95 focus-visible:ring-emerald/40 border border-transparent',
+  teal: 'bg-teal text-white shadow-sm shadow-teal/20 hover:bg-teal-hover focus-visible:ring-teal/40 border border-transparent',
   outline:
-    'bg-surface text-forest border border-border hover:bg-surface-subtle focus-visible:ring-emerald/30',
+    'bg-surface-subtle/70 text-forest border border-border font-semibold hover:border-emerald/45 hover:bg-surface-subtle focus-visible:ring-emerald/30',
   inverted:
     'bg-white text-[#093326] hover:bg-[#e8f5ef] focus-visible:ring-white/50 border border-transparent shadow-xs',
   ghost:
     'bg-transparent text-ink hover:bg-surface-subtle focus-visible:ring-emerald/30 border border-transparent',
   danger:
-    'bg-status-cancel-fg text-white hover:opacity-90 focus-visible:ring-status-cancel-fg/40 border border-transparent',
+    'bg-status-cancel-fg text-white shadow-sm hover:opacity-90 focus-visible:ring-status-cancel-fg/40 border border-transparent',
 };
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {
@@ -65,7 +65,7 @@ export function Button({
       disabled={disabled || isLoading}
       className={[
         'inline-flex items-center justify-center rounded-xl font-medium',
-        'transition-colors duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]',
+        'transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2',
         'disabled:opacity-55 disabled:cursor-not-allowed',
         VARIANT_CLASSES[variant],

@@ -1,6 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { toast } from 'sonner';
 import { OrderTimeline } from '@/components/shared/OrderTimeline';
 import { UserAvatar } from '@/components/shared/UserAvatar';
 import { Button } from '@/components/ui/Button';
@@ -13,7 +12,7 @@ import { StepLocation, type QuickLocationDraft } from '@/features/morador/wizard
 import { StepMaterials } from '@/features/morador/wizard/StepMaterials';
 import { StepQuantity } from '@/features/morador/wizard/StepQuantity';
 import { StepReview } from '@/features/morador/wizard/StepReview';
-import { showApiErrorToast } from '@/lib/errors';
+import { parseApiError } from '@/lib/errors';
 import {
   distanceInMeters,
   enrichQuickAddress,
@@ -58,10 +57,12 @@ export function MoradorHomePage() {
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
   const [returningToReview, setReturningToReview] = useState(false);
   const [selectedEnderecoId, setSelectedEnderecoId] = useState<string>('');
+  const [draftEndereco, setDraftEndereco] = useState<EnderecoUsuario | null>(null);
   const [selectedMaterialIds, setSelectedMaterialIds] = useState<number[]>([]);
   const [defaultVolume, setDefaultVolume] = useState<QuantidadeItem>(QuantidadeItem.MEDIO);
   const [perMaterialVolume, setPerMaterialVolume] = useState<Record<number, QuantidadeItem>>({});
   const [observacao, setObservacao] = useState('');
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   const [mapCenter, setMapCenter] = useState<[number, number]>(DEFAULT_MAP_CENTER);
   const [mapZoom, setMapZoom] = useState<number>(15);
@@ -111,6 +112,8 @@ export function MoradorHomePage() {
     [enderecos, selectedEnderecoId],
   );
 
+  const activeEndereco = selectedEndereco ?? draftEndereco;
+
   const selectedTipos = useMemo(() => {
     const idSet = new Set(selectedMaterialIds);
     return tipos.filter((t) => idSet.has(t.id));
@@ -124,6 +127,7 @@ export function MoradorHomePage() {
   const handleSelectEndereco = useCallback((end: EnderecoUsuario) => {
     reverseGeocodeSeqRef.current += 1;
     setQuickLocation(null);
+    setDraftEndereco(null);
     setLocationError(null);
     setSelectedEnderecoId(String(end.id));
     setSelectionNonce((n) => n + 1);
@@ -388,19 +392,58 @@ export function MoradorHomePage() {
   }, [selectedEndereco, selectionNonce]);
 
   const createMutation = useMutation({
-    mutationFn: moradorService.createPedido,
+    mutationFn: async (params: {
+      endereco: EnderecoUsuario;
+      isTemporary: boolean;
+      observacao?: string;
+      itens: Array<{ idTipoLixo: number; quantidade: QuantidadeItem }>;
+    }) => {
+      if (!params.isTemporary) {
+        return moradorService.createPedido({
+          idEndereco: params.endereco.id,
+          observacao: params.observacao,
+          itens: params.itens,
+        });
+      }
+
+      const created = await moradorService.createEndereco({
+        apelido: params.endereco.apelido || undefined,
+        cep: params.endereco.cep,
+        logradouro: params.endereco.logradouro,
+        numero: params.endereco.numero,
+        complemento: params.endereco.complemento || undefined,
+        bairro: params.endereco.bairro,
+        cidade: params.endereco.cidade,
+        estado: params.endereco.estado,
+        favorito: false,
+        latitude: params.endereco.latitude ?? undefined,
+        longitude: params.endereco.longitude ?? undefined,
+      });
+
+      try {
+        return await moradorService.createPedido({
+          idEndereco: created.id,
+          observacao: params.observacao,
+          itens: params.itens,
+        });
+      } finally {
+        await moradorService.deleteEndereco(created.id).catch(() => undefined);
+      }
+    },
     onSuccess: () => {
-      toast.success('Coleta solicitada! Um catador da região já pode aceitar seu pedido.');
+      setSubmitError(null);
       setSelectedMaterialIds([]);
       setPerMaterialVolume({});
       setDefaultVolume(QuantidadeItem.MEDIO);
       setObservacao('');
+      setDraftEndereco(null);
+      setQuickLocation(null);
       setReturningToReview(false);
       setStep(1);
       void qc.invalidateQueries({ queryKey: ['morador', 'pedidos'] });
     },
     onError: (err) => {
-      showApiErrorToast(err, 'Não foi possível criar sua solicitação.');
+      setSubmitError(parseApiError(err).message || 'Não foi possível criar sua solicitação.');
     },
   });
 
@@ -408,12 +451,11 @@ export function MoradorHomePage() {
     mutationFn: ({ id, motivo }: { id: number; motivo?: string }) =>
       moradorService.cancelarPedido(id, { motivoCancelamento: motivo }),
     onSuccess: () => {
-      toast.success('Solicitação cancelada.');
       setCancelTarget(null);
       void qc.invalidateQueries({ queryKey: ['morador', 'pedidos'] });
     },
-    onError: (err) => {
-      showApiErrorToast(err, 'Não foi possível cancelar a coleta.');
+    onError: () => {
+      setCancelTarget(null);
     },
   });
 
@@ -522,6 +564,7 @@ export function MoradorHomePage() {
 
   const handleConfirmLocation = async (): Promise<'ok' | 'missing_numero' | 'blocked'> => {
     if (selectedEndereco && !quickLocation) {
+      setDraftEndereco(null);
       finishLocationStep();
       return 'ok';
     }
@@ -536,11 +579,12 @@ export function MoradorHomePage() {
     }
 
     if (!quickLocation.numero.trim()) {
-      toast.error('Informe o número do local (ou toque em "S/N") para continuar.');
+      setLocationError('Informe o número do local (ou toque em "S/N") para continuar.');
       return 'missing_numero';
     }
 
     setIsSavingQuickLocation(true);
+    setLocationError(null);
     try {
       const enriched = await enrichQuickAddress({
         logradouro: quickLocation.logradouro,
@@ -582,29 +626,30 @@ export function MoradorHomePage() {
         return 'blocked';
       }
 
-      const saved = await moradorService.createEndereco({
-        apelido: quickLocation.apelido || undefined,
-        cep: enriched.cep,
+      const tempDraft: EnderecoUsuario = {
+        id: -1,
         logradouro: enriched.logradouro,
         numero: enriched.numero,
-        complemento: quickLocation.complemento.trim() || undefined,
+        complemento: quickLocation.complemento.trim() || null,
         bairro: enriched.bairro,
         cidade: enriched.cidade,
         estado: enriched.estado,
-        favorito: enderecos.length === 0,
+        cep: enriched.cep,
+        apelido: quickLocation.apelido || null,
+        favorito: false,
         latitude: enriched.lat,
         longitude: enriched.lng,
-      });
+      };
 
-      await qc.invalidateQueries({ queryKey: ['morador', 'enderecos'] });
-      setSelectedEnderecoId(String(saved.id));
-      setSelectionNonce((n) => n + 1);
-      setQuickLocation(null);
+      setDraftEndereco(tempDraft);
+      setSelectedEnderecoId('');
       setLocationError(null);
       finishLocationStep();
       return 'ok';
     } catch (error) {
-      showApiErrorToast(error, 'Não foi possível salvar este local de retirada.');
+      setLocationError(
+        parseApiError(error).message || 'Não foi possível validar este local de retirada.',
+      );
       return 'blocked';
     } finally {
       setIsSavingQuickLocation(false);
@@ -637,19 +682,20 @@ export function MoradorHomePage() {
   };
 
   const handleConfirmOrder = () => {
-    if (!selectedEndereco) {
+    if (!activeEndereco) {
       setStep(1);
       return;
     }
     if (selectedMaterialIds.length === 0) {
-      toast.error('Selecione pelo menos 1 material reciclável.');
       setStep(2);
       return;
     }
 
+    setSubmitError(null);
     const trimmedObs = observacao.trim();
     createMutation.mutate({
-      idEndereco: selectedEndereco.id,
+      endereco: activeEndereco,
+      isTemporary: !selectedEndereco && Boolean(draftEndereco),
       observacao: trimmedObs.length > 0 ? trimmedObs : undefined,
       itens: selectedMaterialIds.map((idTipoLixo) => ({
         idTipoLixo,
@@ -796,8 +842,14 @@ export function MoradorHomePage() {
           onRetry={() => void tiposQuery.refetch()}
           selectedIds={selectedMaterialIds}
           onToggle={toggleMaterial}
-          onBack={() => setStep(1)}
-          onNext={() => setStep(3)}
+          onBack={() => {
+            setSubmitError(null);
+            setStep(1);
+          }}
+          onNext={() => {
+            setSubmitError(null);
+            setStep(3);
+          }}
         />
       )}
 
@@ -810,17 +862,23 @@ export function MoradorHomePage() {
           onSelectMaterialVolume={(id, qty) =>
             setPerMaterialVolume((prev) => ({ ...prev, [id]: qty }))
           }
-          onBack={() => setStep(2)}
-          onNext={() => setStep(4)}
+          onBack={() => {
+            setSubmitError(null);
+            setStep(2);
+          }}
+          onNext={() => {
+            setSubmitError(null);
+            setStep(4);
+          }}
         />
       )}
 
-      {step === 4 && selectedEndereco && (
+      {step === 4 && activeEndereco && (
         <StepReview
-          endereco={selectedEndereco}
+          endereco={activeEndereco}
           mapCenter={
-            selectedEndereco.latitude != null && selectedEndereco.longitude != null
-              ? [selectedEndereco.latitude, selectedEndereco.longitude]
+            activeEndereco.latitude != null && activeEndereco.longitude != null
+              ? [activeEndereco.latitude, activeEndereco.longitude]
               : mapCenter
           }
           selectedTipos={selectedTipos}
@@ -829,12 +887,20 @@ export function MoradorHomePage() {
           observacao={observacao}
           onChangeObservacao={setObservacao}
           isSubmitting={createMutation.isPending}
+          submitError={submitError}
           onEditLocation={() => {
+            setSubmitError(null);
             setReturningToReview(true);
             setStep(1);
           }}
-          onEditMaterials={() => setStep(2)}
-          onBack={() => setStep(3)}
+          onEditMaterials={() => {
+            setSubmitError(null);
+            setStep(2);
+          }}
+          onBack={() => {
+            setSubmitError(null);
+            setStep(3);
+          }}
           onConfirm={handleConfirmOrder}
         />
       )}

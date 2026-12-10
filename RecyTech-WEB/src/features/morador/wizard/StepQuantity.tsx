@@ -1,4 +1,4 @@
-import { ArrowRight, Boxes, Check, ChevronDown, Package, ShoppingBag } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Boxes, Check, ChevronDown, Package, ShoppingBag } from 'lucide-react';
 import { useState } from 'react';
 import { MaterialIcon } from '@/components/shared/MaterialIcon';
 import { Button } from '@/components/ui/Button';
@@ -39,7 +39,7 @@ export function StepQuantity({
   const [customizeEach, setCustomizeEach] = useState(false);
 
   return (
-    <section className="space-y-4 rounded-2xl border border-border bg-surface p-4 shadow-xs sm:p-5">
+    <section className="space-y-5 rounded-2xl border border-border bg-surface p-4 shadow-sm sm:p-6">
       <StepIndicator
         step={3}
         title="Qual a quantidade aproximada?"
@@ -59,10 +59,10 @@ export function StepQuantity({
               aria-pressed={selected}
               onClick={() => onSelectDefaultVolume(option.value)}
               className={[
-                'flex items-center justify-between gap-3 rounded-xl border p-3 text-left transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald/40 sm:p-3.5',
+                'flex items-center justify-between gap-3 rounded-2xl border p-3.5 text-left transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald/40 sm:p-4',
                 selected
-                  ? 'border-emerald bg-status-progress-bg/60'
-                  : 'border-border bg-surface hover:bg-surface-subtle/60',
+                  ? 'border-2 border-emerald bg-status-progress-bg shadow-sm shadow-emerald/10'
+                  : 'border-border bg-surface hover:border-emerald/40 hover:bg-surface-subtle/60',
               ].join(' ')}
             >
               <div className="flex items-start gap-3">
@@ -149,16 +149,24 @@ export function StepQuantity({
         </div>
       )}
 
-      <div className="flex flex-col-reverse gap-2.5 border-t border-border pt-3 sm:flex-row sm:items-center sm:justify-between">
-        <Button type="button" variant="outline" size="md" onClick={onBack}>
+      <div className="flex flex-col-reverse gap-3 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
+        <Button
+          type="button"
+          variant="outline"
+          size="lg"
+          leftIcon={<ArrowLeft className="h-4 w-4" />}
+          onClick={onBack}
+          className="w-full sm:w-auto"
+        >
           Voltar aos materiais
         </Button>
         <Button
           type="button"
           variant="primary"
-          size="md"
+          size="lg"
           rightIcon={<ArrowRight className="h-4 w-4" />}
           onClick={onNext}
+          className="w-full sm:w-auto"
         >
           Revisar solicitação
         </Button>

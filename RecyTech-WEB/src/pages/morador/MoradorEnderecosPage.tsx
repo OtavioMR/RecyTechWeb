@@ -1,14 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { MapPin, Pencil, Plus, Star, Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import { toast } from 'sonner';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/Dialog';
 import { EmptyState, ErrorState } from '@/components/ui/FeedbackStates';
 import { AddressCardSkeleton } from '@/components/ui/Skeletons';
 import { AddressFormDialog } from '@/features/morador/AddressFormDialog';
 import { moradorService } from '@/features/morador/morador.service';
-import { parseApiError, showApiErrorToast } from '@/lib/errors';
+import { parseApiError } from '@/lib/errors';
 import type { EnderecoUsuario } from '@/types/api';
 
 /**
@@ -20,6 +19,7 @@ export function MoradorEnderecosPage() {
   const [editing, setEditing] = useState<EnderecoUsuario | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<EnderecoUsuario | null>(null);
   const [togglingId, setTogglingId] = useState<number | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const enderecosQuery = useQuery({
     queryKey: ['morador', 'enderecos'],
@@ -29,29 +29,24 @@ export function MoradorEnderecosPage() {
   const deleteMutation = useMutation({
     mutationFn: moradorService.deleteEndereco,
     onSuccess: () => {
-      toast.success('Endereço removido.');
+      setActionError(null);
       setDeleteTarget(null);
       void qc.invalidateQueries({ queryKey: ['morador', 'enderecos'] });
     },
     onError: (err) => {
-      showApiErrorToast(
-        err,
-        'Não foi possível remover este endereço.',
-      );
+      setActionError(parseApiError(err).message || 'Não foi possível remover este endereço.');
       setDeleteTarget(null);
     },
   });
 
   const handleToggleFavorite = async (endereco: EnderecoUsuario) => {
     setTogglingId(endereco.id);
+    setActionError(null);
     try {
       await moradorService.updateEndereco(endereco.id, { favorito: !endereco.favorito });
       await qc.invalidateQueries({ queryKey: ['morador', 'enderecos'] });
-      toast.success(
-        endereco.favorito ? 'Removido dos favoritos.' : 'Endereço marcado como favorito!',
-      );
     } catch (err) {
-      showApiErrorToast(err, 'Não foi possível atualizar o favorito.');
+      setActionError(parseApiError(err).message || 'Não foi possível atualizar o favorito.');
     } finally {
       setTogglingId(null);
     }
@@ -90,6 +85,15 @@ export function MoradorEnderecosPage() {
         </Button>
       </div>
 
+      {actionError && (
+        <p
+          role="alert"
+          className="rounded-xl border border-status-cancel-fg/30 bg-status-cancel-bg px-4 py-2.5 text-xs font-medium text-status-cancel-fg"
+        >
+          {actionError}
+        </p>
+      )}
+
       {enderecosQuery.isLoading ? (
         <AddressCardSkeleton count={4} />
       ) : enderecosQuery.isError ? (
@@ -113,7 +117,10 @@ export function MoradorEnderecosPage() {
           {enderecos.map((end) => (
             <article
               key={end.id}
-              className="flex flex-col justify-between rounded-2xl border border-border bg-surface p-4"
+              className={[
+                'flex flex-col justify-between rounded-2xl border bg-surface p-4 shadow-sm transition-colors',
+                end.favorito ? 'border-emerald/45' : 'border-border',
+              ].join(' ')}
             >
               <div>
                 <div className="flex items-start justify-between gap-2">

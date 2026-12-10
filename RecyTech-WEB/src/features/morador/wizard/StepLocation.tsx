@@ -168,19 +168,19 @@ export function StepLocation({
         />
       )}
 
-      {/* Mapa no topo com barra de busca flutuante */}
-      <div className="relative">
+      {/* Mapa no topo com barra de busca flutuante e aproveitamento total no mobile */}
+      <div className="relative -mx-3.5 sm:mx-0">
         {onSelectSearchPlace && (
-          <div className="absolute top-3 right-14 left-3 z-20 max-w-md">
+          <div className="absolute top-3 right-16 left-3 z-20 max-w-md">
             <div className="relative flex items-center">
-              <Search className="pointer-events-none absolute left-3 h-4 w-4 text-emerald" />
+              <Search className="pointer-events-none absolute left-3.5 h-4 w-4 text-emerald" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Buscar rua, local ou CEP..."
                 aria-label="Buscar rua, local ou CEP"
-                className="h-9 w-full rounded-xl border border-border bg-surface/95 pr-8 pl-9 text-sm text-ink placeholder:text-muted shadow-md backdrop-blur-sm transition-colors duration-200 focus:border-emerald focus:bg-surface focus:outline-none focus:ring-2 focus:ring-emerald/25"
+                className="h-11 w-full rounded-2xl border border-border bg-surface/95 pr-9 pl-10 text-sm text-ink placeholder:text-muted shadow-lg backdrop-blur-md transition-colors duration-200 focus:border-emerald focus:bg-surface focus:outline-none focus:ring-2 focus:ring-emerald/25"
               />
               {isSearching ? (
                 <Loader2 className="absolute right-2.5 h-4 w-4 animate-spin text-emerald" />
@@ -247,12 +247,13 @@ export function StepLocation({
           showLocateButton
           onLocateClick={onLocateGps}
           isLocating={isLocating}
-          heightClass="h-[220px] sm:h-[260px]"
+          heightClass="h-[46dvh] min-h-[320px] max-h-[460px] sm:h-[380px] lg:h-[420px]"
+          className="rounded-none border-x-0 sm:rounded-2xl sm:border"
         />
       </div>
 
       {/* Card único e limpo de Local da retirada */}
-      <section className="space-y-3 rounded-2xl border border-border bg-surface p-3.5 shadow-xs sm:p-4">
+      <section className="relative z-10 -mt-4 space-y-3.5 rounded-t-3xl rounded-b-2xl border border-border bg-surface p-4 shadow-md sm:mt-0 sm:rounded-2xl sm:p-5 sm:shadow-sm">
         {locationError && (
           <p role="status" className="text-xs font-medium text-amber-600">
             {locationError}
@@ -296,7 +297,7 @@ export function StepLocation({
 
                 {!quickLocation.resolving && (
                   <div className="flex flex-wrap items-center gap-2 pl-6">
-                    <div className="flex items-center gap-1">
+                    <div className="flex items-center gap-1.5">
                       <input
                         ref={numeroInputRef}
                         type="text"
@@ -305,12 +306,12 @@ export function StepLocation({
                         placeholder="Nº"
                         aria-label="Número do endereço"
                         maxLength={20}
-                        className="h-8 w-20 rounded-lg border border-border bg-surface-subtle/50 px-2 text-xs text-ink placeholder:text-muted focus:border-emerald focus:bg-surface focus:outline-none focus:ring-2 focus:ring-emerald/25"
+                        className="h-10 w-24 rounded-xl border border-border bg-surface-subtle/60 px-2.5 text-sm text-ink placeholder:text-muted focus:border-emerald focus:bg-surface focus:outline-none focus:ring-2 focus:ring-emerald/25"
                       />
                       <button
                         type="button"
                         onClick={() => onUpdateQuickLocationField('numero', 'S/N')}
-                        className="h-8 rounded-lg border border-border px-2 text-[11px] font-semibold text-muted hover:text-forest"
+                        className="h-10 rounded-xl border border-border bg-surface-subtle/50 px-2.5 text-xs font-semibold text-muted transition-colors hover:border-emerald/40 hover:text-forest"
                       >
                         S/N
                       </button>
@@ -323,13 +324,13 @@ export function StepLocation({
                       placeholder="Apto/Bloco"
                       aria-label="Complemento (opcional)"
                       maxLength={100}
-                      className="h-8 w-36 rounded-lg border border-border bg-surface-subtle/50 px-2.5 text-xs text-ink placeholder:text-muted focus:border-emerald focus:bg-surface focus:outline-none focus:ring-2 focus:ring-emerald/25"
+                      className="h-10 w-40 rounded-xl border border-border bg-surface-subtle/60 px-3 text-sm text-ink placeholder:text-muted focus:border-emerald focus:bg-surface focus:outline-none focus:ring-2 focus:ring-emerald/25"
                     />
 
                     <button
                       type="button"
                       onClick={onEditQuickLocationDetails}
-                      className="text-xs font-semibold text-emerald hover:underline"
+                      className="rounded-lg bg-emerald/10 px-2.5 py-1.5 text-xs font-semibold text-emerald hover:bg-emerald/20"
                     >
                       Editar
                     </button>
@@ -391,56 +392,63 @@ export function StepLocation({
           </div>
         </div>
 
-        {/* Chips compactos de endereços salvos e favoritos */}
+        {/* Chips compactos de endereços salvos e favoritos em linha única rolável */}
         {isLoading ? (
-          <div className="flex gap-2 border-t border-border pt-2.5">
-            <Skeleton className="h-7 w-28 rounded-full" />
-            <Skeleton className="h-7 w-32 rounded-full" />
+          <div className="flex gap-2 border-t border-border pt-3">
+            <Skeleton className="h-8 w-28 rounded-full" />
+            <Skeleton className="h-8 w-32 rounded-full" />
           </div>
         ) : isError ? (
-          <div className="border-t border-border pt-2.5">
+          <div className="border-t border-border pt-3">
             <ErrorState
               message={errorMessage ?? 'Erro ao carregar endereços.'}
               onRetry={onRetry}
             />
           </div>
         ) : (
-          <div className="flex flex-wrap items-center gap-1.5 border-t border-border pt-2.5">
-            {sortedEnderecos.map((end) => {
-              const isSelected = !quickLocation && String(end.id) === selectedEnderecoId;
-              const chipLabel = end.apelido
-                ? end.apelido
-                : `${end.logradouro}, ${end.numero}`;
+          <div className="space-y-2 border-t border-border pt-3">
+            {sortedEnderecos.length > 0 && (
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">
+                Endereços salvos
+              </p>
+            )}
+            <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-1">
+              {sortedEnderecos.map((end) => {
+                const isSelected = !quickLocation && String(end.id) === selectedEnderecoId;
+                const chipLabel = end.apelido
+                  ? end.apelido
+                  : `${end.logradouro}, ${end.numero}`;
 
-              return (
-                <button
-                  key={end.id}
-                  type="button"
-                  onClick={() => onSelectEndereco(end)}
-                  title={`${end.logradouro}, ${end.numero} — ${end.bairro}`}
-                  className={[
-                    'inline-flex max-w-[200px] items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs transition-colors duration-150',
-                    isSelected
-                      ? 'border-emerald bg-status-progress-bg/70 font-semibold text-forest'
-                      : 'border-border bg-surface-subtle/50 font-medium text-muted hover:text-forest',
-                  ].join(' ')}
-                >
-                  {end.favorito && (
-                    <Star className="h-3 w-3 shrink-0 fill-amber-400 text-amber-500" />
-                  )}
-                  <span className="truncate">{chipLabel}</span>
-                </button>
-              );
-            })}
+                return (
+                  <button
+                    key={end.id}
+                    type="button"
+                    onClick={() => onSelectEndereco(end)}
+                    title={`${end.logradouro}, ${end.numero} — ${end.bairro}`}
+                    className={[
+                      'inline-flex max-w-[200px] shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs transition-colors duration-150',
+                      isSelected
+                        ? 'border-emerald bg-status-progress-bg font-semibold text-emerald shadow-xs'
+                        : 'border-border bg-surface-subtle/60 font-medium text-muted hover:border-emerald/40 hover:text-forest',
+                    ].join(' ')}
+                  >
+                    {end.favorito && (
+                      <Star className="h-3 w-3 shrink-0 fill-amber-400 text-amber-500" />
+                    )}
+                    <span className="truncate">{chipLabel}</span>
+                  </button>
+                );
+              })}
 
-            <button
-              type="button"
-              onClick={onOpenCreateAddress}
-              className="inline-flex items-center gap-1 rounded-full border border-dashed border-border px-3 py-1.5 text-xs font-medium text-muted transition-colors duration-150 hover:border-emerald hover:text-forest"
-            >
-              <Plus className="h-3 w-3" />
-              <span>Novo endereço</span>
-            </button>
+              <button
+                type="button"
+                onClick={onOpenCreateAddress}
+                className="inline-flex shrink-0 items-center gap-1 rounded-full border border-dashed border-border px-3 py-1.5 text-xs font-semibold text-emerald transition-colors duration-150 hover:border-emerald hover:bg-emerald/5"
+              >
+                <Plus className="h-3 w-3" />
+                <span>Novo endereço</span>
+              </button>
+            </div>
           </div>
         )}
       </section>

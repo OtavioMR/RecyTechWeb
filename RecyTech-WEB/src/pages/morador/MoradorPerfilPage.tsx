@@ -1,10 +1,9 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Camera, Trash2 } from 'lucide-react';
+import { Camera, LogOut, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useNavigate } from 'react-router-dom';
-import { toast } from 'sonner';
 import { z } from 'zod';
 import { AvatarCropDialog } from '@/components/shared/AvatarCropDialog';
 import { UserAvatar } from '@/components/shared/UserAvatar';
@@ -17,7 +16,7 @@ import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { useAuth } from '@/features/auth/AuthContext';
 import { moradorService } from '@/features/morador/morador.service';
 import { validateAvatarFile } from '@/lib/avatar';
-import { parseApiError, showApiErrorToast } from '@/lib/errors';
+import { parseApiError } from '@/lib/errors';
 import { formatPhoneInput } from '@/lib/maps';
 
 const accountSchema = z.object({
@@ -51,6 +50,10 @@ export function MoradorPerfilPage() {
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [pendingAvatarFile, setPendingAvatarFile] = useState<File | null>(null);
+  const [avatarFeedback, setAvatarFeedback] = useState<{ type: 'ok' | 'error'; text: string } | null>(null);
+  const [accountFeedback, setAccountFeedback] = useState<{ type: 'ok' | 'error'; text: string } | null>(null);
+  const [contactFeedback, setContactFeedback] = useState<{ type: 'ok' | 'error'; text: string } | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const meQuery = useQuery({
@@ -81,36 +84,42 @@ export function MoradorPerfilPage() {
   const updateAccountMutation = useMutation({
     mutationFn: moradorService.updateMe,
     onSuccess: async () => {
-      toast.success('Dados da conta atualizados.');
+      setAccountFeedback({ type: 'ok', text: 'Dados da conta atualizados.' });
       accountForm.setValue('senha', '');
       await qc.invalidateQueries({ queryKey: ['morador', 'me'] });
       await refreshSession();
     },
     onError: (err) => {
-      showApiErrorToast(err, 'Não foi possível atualizar seus dados.');
+      setAccountFeedback({
+        type: 'error',
+        text: parseApiError(err).message || 'Não foi possível atualizar seus dados.',
+      });
     },
   });
 
   const updateContactMutation = useMutation({
     mutationFn: moradorService.updateDadosContato,
     onSuccess: async () => {
-      toast.success('Telefone de contato atualizado.');
+      setContactFeedback({ type: 'ok', text: 'Telefone de contato atualizado.' });
       await qc.invalidateQueries({ queryKey: ['morador', 'me'] });
     },
     onError: (err) => {
-      showApiErrorToast(err, 'Não foi possível atualizar seu telefone.');
+      setContactFeedback({
+        type: 'error',
+        text: parseApiError(err).message || 'Não foi possível atualizar seu telefone.',
+      });
     },
   });
 
   const deleteAccountMutation = useMutation({
     mutationFn: moradorService.deleteMe,
     onSuccess: () => {
-      toast.success('Sua conta foi removida.');
       logout();
       navigate('/', { replace: true });
     },
     onError: (err) => {
-      showApiErrorToast(err, 'Não foi possível excluir sua conta.');
+      setDeleteDialogOpen(false);
+      setDeleteError(parseApiError(err).message || 'Não foi possível excluir sua conta.');
     },
   });
 
@@ -119,26 +128,32 @@ export function MoradorPerfilPage() {
     e.target.value = '';
     if (!file) return;
 
+    setAvatarFeedback(null);
     try {
       validateAvatarFile(file);
       setPendingAvatarFile(file);
     } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : 'Não foi possível ler a imagem selecionada.',
-      );
+      setAvatarFeedback({
+        type: 'error',
+        text: error instanceof Error ? error.message : 'Não foi possível ler a imagem selecionada.',
+      });
     }
   };
 
   const handleConfirmAvatarCrop = async (dataUrl: string) => {
     setUploadingAvatar(true);
+    setAvatarFeedback(null);
     try {
       await moradorService.updateMe({ avatarUrl: dataUrl });
       await qc.invalidateQueries({ queryKey: ['morador', 'me'] });
       await refreshSession();
-      toast.success('Foto de perfil atualizada.');
+      setAvatarFeedback({ type: 'ok', text: 'Foto de perfil atualizada.' });
       setPendingAvatarFile(null);
     } catch (error) {
-      showApiErrorToast(error, 'Não foi possível atualizar sua foto.');
+      setAvatarFeedback({
+        type: 'error',
+        text: parseApiError(error).message || 'Não foi possível atualizar sua foto.',
+      });
     } finally {
       setUploadingAvatar(false);
     }
@@ -146,16 +161,25 @@ export function MoradorPerfilPage() {
 
   const handleRemoveAvatar = async () => {
     setUploadingAvatar(true);
+    setAvatarFeedback(null);
     try {
       await moradorService.updateMe({ avatarUrl: null });
       await qc.invalidateQueries({ queryKey: ['morador', 'me'] });
       await refreshSession();
-      toast.success('Foto de perfil removida.');
+      setAvatarFeedback({ type: 'ok', text: 'Foto de perfil removida.' });
     } catch (error) {
-      showApiErrorToast(error, 'Não foi possível remover a foto.');
+      setAvatarFeedback({
+        type: 'error',
+        text: parseApiError(error).message || 'Não foi possível remover a foto.',
+      });
     } finally {
       setUploadingAvatar(false);
     }
+  };
+
+  const handleLogout = () => {
+    logout();
+    navigate('/', { replace: true });
   };
 
   const onSaveAccount = (values: AccountValues) => {
@@ -195,58 +219,71 @@ export function MoradorPerfilPage() {
       </div>
 
       {/* Cartão de Foto de Perfil */}
-      <section className="flex flex-col items-start justify-between gap-3 rounded-2xl border border-border bg-surface p-4 sm:flex-row sm:items-center">
-        <div className="flex items-center gap-3">
-          <UserAvatar
-            name={meQuery.data?.nomeCompleto}
-            avatarUrl={meQuery.data?.avatarUrl}
-            size="lg"
-          />
-          <div>
-            <h2 className="font-display text-base font-bold text-forest">
-              {meQuery.data?.nomeCompleto}
-            </h2>
-            <p className="text-xs text-muted">{meQuery.data?.dadosUsuario?.emailUsuario}</p>
+      <section className="space-y-3 rounded-2xl border border-border bg-surface p-4 shadow-xs">
+        <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
+          <div className="flex items-center gap-3">
+            <UserAvatar
+              name={meQuery.data?.nomeCompleto}
+              avatarUrl={meQuery.data?.avatarUrl}
+              size="lg"
+            />
+            <div>
+              <h2 className="font-display text-base font-bold text-forest">
+                {meQuery.data?.nomeCompleto}
+              </h2>
+              <p className="text-xs text-muted">{meQuery.data?.dadosUsuario?.emailUsuario}</p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={handleAvatarSelected}
+            />
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              isLoading={uploadingAvatar}
+              leftIcon={<Camera className="h-4 w-4" />}
+              onClick={() => fileInputRef.current?.click()}
+            >
+              Alterar foto
+            </Button>
+            {meQuery.data?.avatarUrl && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={uploadingAvatar}
+                leftIcon={<Trash2 className="h-4 w-4" />}
+                onClick={() => void handleRemoveAvatar()}
+              >
+                Remover
+              </Button>
+            )}
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/*"
-            className="hidden"
-            onChange={handleAvatarSelected}
-          />
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            isLoading={uploadingAvatar}
-            leftIcon={<Camera className="h-4 w-4" />}
-            onClick={() => fileInputRef.current?.click()}
+        {avatarFeedback && (
+          <p
+            role="status"
+            className={`text-xs font-medium ${
+              avatarFeedback.type === 'ok' ? 'text-emerald' : 'text-status-cancel-fg'
+            }`}
           >
-            Alterar foto
-          </Button>
-          {meQuery.data?.avatarUrl && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              disabled={uploadingAvatar}
-              leftIcon={<Trash2 className="h-4 w-4" />}
-              onClick={() => void handleRemoveAvatar()}
-            >
-              Remover
-            </Button>
-          )}
-        </div>
+            {avatarFeedback.text}
+          </p>
+        )}
       </section>
 
       <div className="grid gap-4 lg:grid-cols-2">
         <form
           onSubmit={accountForm.handleSubmit(onSaveAccount)}
-          className="space-y-3 rounded-2xl border border-border bg-surface p-4"
+          className="space-y-3 rounded-2xl border border-border bg-surface p-4 shadow-xs"
           noValidate
         >
           <h2 className="font-display text-base font-bold text-forest">Dados de acesso</h2>
@@ -272,6 +309,17 @@ export function MoradorPerfilPage() {
             {...accountForm.register('senha')}
           />
 
+          {accountFeedback && (
+            <p
+              role="status"
+              className={`text-xs font-medium ${
+                accountFeedback.type === 'ok' ? 'text-emerald' : 'text-status-cancel-fg'
+              }`}
+            >
+              {accountFeedback.text}
+            </p>
+          )}
+
           <Button
             type="submit"
             variant="primary"
@@ -284,7 +332,7 @@ export function MoradorPerfilPage() {
         <div className="space-y-4">
           <form
             onSubmit={contactForm.handleSubmit(onSaveContact)}
-            className="space-y-3 rounded-2xl border border-border bg-surface p-4"
+            className="space-y-3 rounded-2xl border border-border bg-surface p-4 shadow-xs"
             noValidate
           >
             <h2 className="font-display text-base font-bold text-forest">Contato para coleta</h2>
@@ -304,6 +352,17 @@ export function MoradorPerfilPage() {
               })}
             />
 
+            {contactFeedback && (
+              <p
+                role="status"
+                className={`text-xs font-medium ${
+                  contactFeedback.type === 'ok' ? 'text-emerald' : 'text-status-cancel-fg'
+                }`}
+              >
+                {contactFeedback.text}
+              </p>
+            )}
+
             <Button
               type="submit"
               variant="secondary"
@@ -313,7 +372,7 @@ export function MoradorPerfilPage() {
             </Button>
           </form>
 
-          <section className="space-y-2.5 rounded-2xl border border-border bg-surface p-4">
+          <section className="space-y-2.5 rounded-2xl border border-border bg-surface p-4 shadow-xs">
             <h2 className="font-display text-base font-bold text-forest">Aparência</h2>
             <p className="text-xs text-muted">
               Por padrão o aplicativo segue o tema do seu sistema operacional.
@@ -321,13 +380,35 @@ export function MoradorPerfilPage() {
             <ThemeToggle variant="segmented" />
           </section>
 
-          <section className="rounded-2xl border border-status-cancel-fg/25 bg-surface p-4">
+          <section className="flex flex-col justify-between gap-3 rounded-2xl border border-border bg-surface p-4 shadow-xs sm:flex-row sm:items-center">
+            <div>
+              <h2 className="font-display text-base font-bold text-forest">Sessão</h2>
+              <p className="mt-0.5 text-xs text-muted">
+                Encerre sua sessão neste dispositivo com segurança.
+              </p>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              leftIcon={<LogOut className="h-4 w-4" />}
+              onClick={handleLogout}
+            >
+              Sair da conta
+            </Button>
+          </section>
+
+          <section className="rounded-2xl border border-status-cancel-fg/25 bg-surface p-4 shadow-xs">
             <h2 className="font-display text-base font-bold text-status-cancel-fg">
               Excluir conta
             </h2>
             <p className="mt-1 text-sm text-muted">
               Remove permanentemente sua conta de morador, seus endereços e dados de contato.
             </p>
+            {deleteError && (
+              <p role="alert" className="mt-2 text-xs font-medium text-status-cancel-fg">
+                {deleteError}
+              </p>
+            )}
             <div className="mt-3">
               <Button
                 variant="danger"
