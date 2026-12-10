@@ -5,8 +5,10 @@ import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 import { z } from 'zod';
 import { Button } from '@/components/ui/Button';
-import { ErrorState, Skeleton } from '@/components/ui/FeedbackStates';
+import { ErrorState } from '@/components/ui/FeedbackStates';
+import { ProfilePageSkeleton } from '@/components/ui/Skeletons';
 import { Input } from '@/components/ui/Input';
+import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { useAdminAuth } from '@/features/admin/AdminAuthContext';
 import { adminService } from '@/features/admin/admin.service';
 import { parseApiError, showApiErrorToast } from '@/lib/errors';
@@ -72,12 +74,7 @@ export function AdminProfilePage() {
   });
 
   if (meQuery.isLoading) {
-    return (
-      <div className="space-y-4">
-        <Skeleton className="h-10 w-48" />
-        <Skeleton className="h-64 w-full" />
-      </div>
-    );
+    return <ProfilePageSkeleton variant="admin" />;
   }
 
   if (meQuery.isError || !meQuery.data) {
@@ -161,6 +158,14 @@ export function AdminProfilePage() {
           </div>
         </section>
       </div>
+
+      <section className="space-y-3 rounded-2xl border border-border bg-surface p-6">
+        <h2 className="font-display text-lg font-bold text-forest">Aparência</h2>
+        <p className="text-sm text-muted">
+          Por padrão o aplicativo segue automaticamente o tema do seu sistema operacional.
+        </p>
+        <ThemeToggle variant="segmented" />
+      </section>
     </div>
   );
 }

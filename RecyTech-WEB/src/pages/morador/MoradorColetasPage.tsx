@@ -4,19 +4,19 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import { OrderTimeline } from '@/components/shared/OrderTimeline';
+import { UserAvatar } from '@/components/shared/UserAvatar';
 import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
-import { EmptyState, ErrorState, Skeleton } from '@/components/ui/FeedbackStates';
-import { SegmentedControl } from '@/components/ui/SegmentedControl';
+import { EmptyState, ErrorState } from '@/components/ui/FeedbackStates';
+import { PedidoCardSkeleton } from '@/components/ui/Skeletons';
 import { StatusPill } from '@/components/ui/StatusPill';
 import { CancelPedidoDialog } from '@/features/morador/CancelPedidoDialog';
 import { moradorService } from '@/features/morador/morador.service';
 import { parseApiError, showApiErrorToast } from '@/lib/errors';
 import { formatAddressLine, formatDateTime } from '@/lib/maps';
 import { LIVE_POLLING_MS } from '@/lib/queryClient';
-import { QuantidadeItem, StatusPedido, type Pedido } from '@/types/api';
-
-type FilterTab = 'todas' | 'ativas' | 'concluidas' | 'canceladas';
+import { getVolumeMeta } from '@/lib/volume';
+import { StatusPedido, type Pedido } from '@/types/api';
 
 const ACTIVE_STATUSES = new Set<StatusPedido>([
   StatusPedido.PENDENTE,
@@ -25,18 +25,12 @@ const ACTIVE_STATUSES = new Set<StatusPedido>([
   StatusPedido.EM_COLETA,
 ]);
 
-const VOLUME_LABELS: Record<QuantidadeItem, string> = {
-  [QuantidadeItem.POUCO]: 'Pouco',
-  [QuantidadeItem.MEDIO]: 'Médio',
-  [QuantidadeItem.MUITO]: 'Muito',
-};
-
 /**
- * Histórico e acompanhamento de todas as solicitações de coleta do Morador.
+ * Histórico e acompanhamento de solicitações de coleta do Morador.
+ * Layout limpo estilo Atividade Uber/99: em andamento no topo e histórico cronológico abaixo.
  */
 export function MoradorColetasPage() {
   const qc = useQueryClient();
-  const [filter, setFilter] = useState<FilterTab>('todas');
   const [detailPedido, setDetailPedido] = useState<Pedido | null>(null);
   const [cancelTarget, setCancelTarget] = useState<Pedido | null>(null);
 
@@ -66,127 +60,149 @@ export function MoradorColetasPage() {
     },
   });
 
-  const filtered = useMemo(() => {
-    const list = pedidosQuery.data ?? [];
-    if (filter === 'ativas') return list.filter((p) => ACTIVE_STATUSES.has(p.status));
-    if (filter === 'concluidas') return list.filter((p) => p.status === StatusPedido.CONCLUIDO);
-    if (filter === 'canceladas') return list.filter((p) => p.status === StatusPedido.CANCELADO);
-    return list;
-  }, [pedidosQuery.data, filter]);
+  const activeList = useMemo(
+    () => (pedidosQuery.data ?? []).filter((p) => ACTIVE_STATUSES.has(p.status)),
+    [pedidosQuery.data],
+  );
 
-  return (
-    <div className="space-y-6">
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-        <div>
-          <h1 className="font-display text-2xl font-bold text-forest">Minhas coletas</h1>
-          <p className="mt-1 text-base text-muted">
-            Acompanhe pedidos em andamento e consulte seu histórico de retiradas.
-          </p>
+  const historyList = useMemo(
+    () => (pedidosQuery.data ?? []).filter((p) => !ACTIVE_STATUSES.has(p.status)),
+    [pedidosQuery.data],
+  );
+
+  const renderPedidoCard = (pedido: Pedido, isActiveCard: boolean) => {
+    const canCancel =
+      pedido.status === StatusPedido.PENDENTE || pedido.status === StatusPedido.ACEITO;
+
+    return (
+      <article
+        key={pedido.id}
+        className={[
+          'rounded-2xl border bg-surface p-4',
+          isActiveCard ? 'border-emerald/40 shadow-xs' : 'border-border',
+        ].join(' ')}
+      >
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h3 className="font-display text-base font-bold text-forest tabular-nums">
+                Coleta #{pedido.id}
+              </h3>
+              <StatusPill status={pedido.status} />
+            </div>
+            <p className="mt-1 text-sm text-muted tabular-nums">
+              Solicitada em {formatDateTime(pedido.criadoEm)}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              leftIcon={<Eye className="h-4 w-4" />}
+              onClick={() => setDetailPedido(pedido)}
+            >
+              Detalhes
+            </Button>
+            {canCancel && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="text-status-cancel-fg hover:bg-status-cancel-bg"
+                onClick={() => setCancelTarget(pedido)}
+              >
+                Cancelar
+              </Button>
+            )}
+          </div>
         </div>
 
-        <SegmentedControl<FilterTab>
-          ariaLabel="Filtrar coletas por situação"
-          value={filter}
-          onChange={setFilter}
-          size="sm"
-          options={[
-            { value: 'todas', label: 'Todas' },
-            { value: 'ativas', label: 'Em andamento' },
-            { value: 'concluidas', label: 'Concluídas' },
-            { value: 'canceladas', label: 'Canceladas' },
-          ]}
-        />
+        {isActiveCard && (
+          <div className="mt-4">
+            <OrderTimeline
+              status={pedido.status}
+              cancelReason={pedido.motivoCancelamento}
+            />
+          </div>
+        )}
+
+        <p className="mt-2.5 text-sm text-ink">
+          {pedido.endereco.apelido ? `${pedido.endereco.apelido} — ` : ''}
+          {formatAddressLine(pedido.endereco)}
+        </p>
+
+        {pedido.catador && (
+          <div className="mt-2.5 flex items-center gap-2 text-sm text-muted">
+            <UserAvatar
+              name={pedido.catador.nomeCompleto}
+              avatarUrl={pedido.catador.avatarUrl}
+              size="sm"
+            />
+            <span>Catador: {pedido.catador.nomeCompleto}</span>
+          </div>
+        )}
+
+        <div className="mt-3 flex flex-wrap gap-2">
+          {pedido.itens.map((item) => (
+            <span
+              key={item.id}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-surface-subtle px-2.5 py-1 text-xs font-medium text-forest"
+            >
+              <span>{item.tipoLixo.nome}</span>
+              <span className="text-muted">({getVolumeMeta(item.quantidade).shortLabel})</span>
+            </span>
+          ))}
+        </div>
+      </article>
+    );
+  };
+
+  return (
+    <div className="space-y-4">
+      <div>
+        <h1 className="font-display text-xl font-bold text-forest">Minhas coletas</h1>
+        <p className="mt-0.5 text-sm text-muted">
+          Acompanhe sua coleta atual e consulte o histórico de retiradas realizadas.
+        </p>
       </div>
 
       {pedidosQuery.isLoading ? (
-        <div className="space-y-3">
-          <Skeleton className="h-32 w-full" />
-          <Skeleton className="h-32 w-full" />
-        </div>
+        <PedidoCardSkeleton count={3} variant="morador" />
       ) : pedidosQuery.isError ? (
         <ErrorState
           message={parseApiError(pedidosQuery.error).message}
           onRetry={() => void pedidosQuery.refetch()}
         />
-      ) : filtered.length === 0 ? (
+      ) : (pedidosQuery.data?.length ?? 0) === 0 ? (
         <EmptyState
           icon={<ClipboardList className="h-5 w-5" />}
-          title="Nenhuma coleta encontrada"
-          description={
-            filter === 'todas'
-              ? 'Você ainda não realizou nenhuma solicitação de coleta.'
-              : 'Não há coletas nesta categoria no momento.'
-          }
+          title="Nenhuma coleta solicitada"
+          description="Quando você chamar um catador, o acompanhamento e o histórico aparecerão aqui."
           action={
-            filter === 'todas' ? (
-              <Link to="/morador">
-                <Button variant="primary">Solicitar primeira coleta</Button>
-              </Link>
-            ) : undefined
+            <Link to="/morador">
+              <Button variant="primary">Solicitar primeira coleta</Button>
+            </Link>
           }
         />
       ) : (
-        <div className="space-y-3">
-          {filtered.map((pedido) => {
-            const canCancel =
-              pedido.status === StatusPedido.PENDENTE || pedido.status === StatusPedido.ACEITO;
+        <div className="space-y-5">
+          {activeList.length > 0 && (
+            <section className="space-y-2.5">
+              <h2 className="font-display text-base font-bold text-forest">Em andamento</h2>
+              <div className="space-y-2.5">
+                {activeList.map((pedido) => renderPedidoCard(pedido, true))}
+              </div>
+            </section>
+          )}
 
-            return (
-              <article
-                key={pedido.id}
-                className="rounded-2xl border border-border bg-surface p-5"
-              >
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2.5">
-                      <h2 className="font-display text-base font-bold text-forest tabular-nums">
-                        Coleta #{pedido.id}
-                      </h2>
-                      <StatusPill status={pedido.status} />
-                    </div>
-                    <p className="mt-1 text-sm text-muted tabular-nums">
-                      Criada em {formatDateTime(pedido.criadoEm)}
-                    </p>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      leftIcon={<Eye className="h-4 w-4" />}
-                      onClick={() => setDetailPedido(pedido)}
-                    >
-                      Detalhes
-                    </Button>
-                    {canCancel && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="text-status-cancel-fg hover:bg-status-cancel-bg"
-                        onClick={() => setCancelTarget(pedido)}
-                      >
-                        Cancelar
-                      </Button>
-                    )}
-                  </div>
-                </div>
-
-                <p className="mt-3 text-base text-ink">{formatAddressLine(pedido.endereco)}</p>
-
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {pedido.itens.map((item) => (
-                    <span
-                      key={item.id}
-                      className="inline-flex items-center gap-1 rounded-lg bg-surface-subtle px-2.5 py-1 text-sm text-forest"
-                    >
-                      <span>{item.tipoLixo.nome}</span>
-                      <span className="text-muted">({VOLUME_LABELS[item.quantidade]})</span>
-                    </span>
-                  ))}
-                </div>
-              </article>
-            );
-          })}
+          {historyList.length > 0 && (
+            <section className="space-y-2.5">
+              <h2 className="font-display text-base font-bold text-forest">Histórico de coletas</h2>
+              <div className="space-y-2.5">
+                {historyList.map((pedido) => renderPedidoCard(pedido, false))}
+              </div>
+            </section>
+          )}
         </div>
       )}
 

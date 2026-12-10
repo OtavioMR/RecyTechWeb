@@ -5,9 +5,11 @@ import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 import { z } from 'zod';
+import { UserAvatar } from '@/components/shared/UserAvatar';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
-import { ErrorState, Skeleton } from '@/components/ui/FeedbackStates';
+import { ErrorState } from '@/components/ui/FeedbackStates';
+import { AdminTableSkeleton, DetailDialogSkeleton } from '@/components/ui/Skeletons';
 import { Input } from '@/components/ui/Input';
 import { useAdminAuth } from '@/features/admin/AdminAuthContext';
 import { adminService } from '@/features/admin/admin.service';
@@ -17,7 +19,6 @@ import { AdminPermission, type Usuario } from '@/types/api';
 
 const editUserSchema = z.object({
   nomeCompleto: z.string().trim().min(3, 'Mínimo de 3 caracteres.'),
-  nomeUsuario: z.string().trim().min(3, 'Mínimo de 3 caracteres.'),
   email: z.string().trim().email('E-mail inválido.'),
   telefone: z.string().trim().optional(),
 });
@@ -62,7 +63,6 @@ export function AdminUsuariosPage() {
     if (!editing) return;
     form.reset({
       nomeCompleto: editing.nomeCompleto,
-      nomeUsuario: editing.nomeUsuario,
       email: editing.dadosUsuario?.emailUsuario ?? '',
       telefone: editing.dadosUsuario?.telefone ?? '',
     });
@@ -72,7 +72,6 @@ export function AdminUsuariosPage() {
     mutationFn: ({ id, values }: { id: number; values: EditUserValues }) =>
       adminService.updateUsuario(id, {
         nomeCompleto: values.nomeCompleto,
-        nomeUsuario: values.nomeUsuario,
         email: values.email.toLowerCase(),
         telefone: values.telefone?.trim() || undefined,
       }),
@@ -113,7 +112,7 @@ export function AdminUsuariosPage() {
           <Input
             label="Buscar morador"
             type="search"
-            placeholder="Nome, usuário ou e-mail..."
+            placeholder="Nome ou e-mail..."
             value={busca}
             onChange={(e) => setBusca(e.target.value)}
           />
@@ -121,7 +120,7 @@ export function AdminUsuariosPage() {
       </div>
 
       {usuariosQuery.isLoading ? (
-        <Skeleton className="h-64 w-full" />
+        <AdminTableSkeleton columns={6} rows={6} />
       ) : usuariosQuery.isError ? (
         <ErrorState
           message={parseApiError(usuariosQuery.error).message}
@@ -135,7 +134,6 @@ export function AdminUsuariosPage() {
                 <tr>
                   <th className="px-4 py-3 font-medium">ID</th>
                   <th className="px-4 py-3 font-medium">Nome completo</th>
-                  <th className="px-4 py-3 font-medium">Usuário</th>
                   <th className="px-4 py-3 font-medium">E-mail</th>
                   <th className="px-4 py-3 font-medium">Telefone</th>
                   <th className="px-4 py-3 font-medium">Endereços</th>
@@ -145,7 +143,7 @@ export function AdminUsuariosPage() {
               <tbody className="divide-y divide-border">
                 {(usuariosQuery.data ?? []).length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="px-4 py-10 text-center text-muted">
+                    <td colSpan={6} className="px-4 py-10 text-center text-muted">
                       Nenhum morador encontrado.
                     </td>
                   </tr>
@@ -153,8 +151,12 @@ export function AdminUsuariosPage() {
                   (usuariosQuery.data ?? []).map((u) => (
                     <tr key={u.id} className="hover:bg-surface-subtle/40">
                       <td className="px-4 py-3 font-semibold text-forest tabular-nums">#{u.id}</td>
-                      <td className="px-4 py-3 font-medium text-ink">{u.nomeCompleto}</td>
-                      <td className="px-4 py-3 text-muted">@{u.nomeUsuario}</td>
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-2.5">
+                          <UserAvatar name={u.nomeCompleto} avatarUrl={u.avatarUrl} size="sm" />
+                          <span className="font-medium text-ink">{u.nomeCompleto}</span>
+                        </div>
+                      </td>
                       <td className="px-4 py-3 text-ink">{u.dadosUsuario?.emailUsuario ?? '-'}</td>
                       <td className="px-4 py-3 text-muted tabular-nums">
                         {u.dadosUsuario?.telefone || 'Não informado'}
@@ -214,7 +216,7 @@ export function AdminUsuariosPage() {
         maxWidthClass="max-w-xl"
       >
         {detailQuery.isLoading ? (
-          <Skeleton className="h-32 w-full" />
+          <DetailDialogSkeleton />
         ) : detailQuery.isError ? (
           <ErrorState
             message={parseApiError(detailQuery.error).message}
@@ -274,11 +276,6 @@ export function AdminUsuariosPage() {
             label="Nome completo"
             error={form.formState.errors.nomeCompleto?.message}
             {...form.register('nomeCompleto')}
-          />
-          <Input
-            label="Nome de usuário"
-            error={form.formState.errors.nomeUsuario?.message}
-            {...form.register('nomeUsuario')}
           />
           <Input
             label="E-mail"

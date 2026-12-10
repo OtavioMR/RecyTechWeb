@@ -5,7 +5,8 @@ import { toast } from 'sonner';
 import { OrderTimeline } from '@/components/shared/OrderTimeline';
 import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
-import { ErrorState, Skeleton } from '@/components/ui/FeedbackStates';
+import { ErrorState } from '@/components/ui/FeedbackStates';
+import { AdminTableSkeleton, DetailDialogSkeleton } from '@/components/ui/Skeletons';
 import { Select, Textarea } from '@/components/ui/Input';
 import { StatusPill } from '@/components/ui/StatusPill';
 import { useAdminAuth } from '@/features/admin/AdminAuthContext';
@@ -102,7 +103,7 @@ export function AdminPedidosPage() {
       </div>
 
       {pedidosQuery.isLoading ? (
-        <Skeleton className="h-64 w-full" />
+        <AdminTableSkeleton columns={8} rows={6} />
       ) : pedidosQuery.isError ? (
         <ErrorState
           message={parseApiError(pedidosQuery.error).message}
@@ -192,7 +193,7 @@ export function AdminPedidosPage() {
         maxWidthClass="max-w-2xl"
       >
         {detailQuery.isLoading ? (
-          <Skeleton className="h-40 w-full" />
+          <DetailDialogSkeleton />
         ) : detailQuery.isError ? (
           <ErrorState
             message={parseApiError(detailQuery.error).message}

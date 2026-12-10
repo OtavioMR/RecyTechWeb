@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { BrandMark } from '@/components/shared/BrandMark';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { useAdminAuth } from '@/features/admin/AdminAuthContext';
 import { parseApiError } from '@/lib/errors';
 
@@ -55,8 +56,8 @@ export function AdminLoginPage() {
 
   return (
     <main className="grid min-h-dvh bg-canvas lg:grid-cols-12">
-      <aside className="hidden flex-col justify-between bg-forest p-10 text-white lg:col-span-5 lg:flex">
-        <BrandMark tone="light" subtitle="Governança e Operação" />
+      <aside className="hidden flex-col justify-between bg-brand-deep p-10 text-white lg:col-span-5 lg:flex">
+        <BrandMark size="sm" tone="light" subtitle="Governança e Operação" />
 
         <div className="max-w-md space-y-4">
           <div className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-white/10 text-white">
@@ -77,13 +78,16 @@ export function AdminLoginPage() {
       </aside>
 
       <section className="flex flex-col justify-between px-4 py-8 sm:px-8 lg:col-span-7">
-        <div className="mx-auto flex w-full max-w-md items-center justify-between lg:justify-end">
+        <div className="mx-auto flex w-full max-w-md items-center justify-between gap-3">
           <div className="lg:hidden">
-            <BrandMark subtitle="Painel Admin" />
+            <BrandMark size="sm" subtitle="Painel Admin" />
           </div>
-          <Link to="/" className="text-sm font-medium text-muted hover:text-forest">
-            Voltar ao site público
-          </Link>
+          <div className="flex items-center gap-3 lg:ml-auto">
+            <ThemeToggle variant="compact" />
+            <Link to="/" className="text-sm font-medium text-muted hover:text-forest">
+              Voltar ao site público
+            </Link>
+          </div>
         </div>
 
         <div className="mx-auto my-8 w-full max-w-md rounded-2xl border border-border bg-surface p-6 sm:p-8">

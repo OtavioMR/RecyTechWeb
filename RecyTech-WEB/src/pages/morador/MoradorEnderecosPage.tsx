@@ -1,23 +1,25 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { MapPin, Pencil, Plus, Trash2 } from 'lucide-react';
+import { MapPin, Pencil, Plus, Star, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/Dialog';
-import { EmptyState, ErrorState, Skeleton } from '@/components/ui/FeedbackStates';
+import { EmptyState, ErrorState } from '@/components/ui/FeedbackStates';
+import { AddressCardSkeleton } from '@/components/ui/Skeletons';
 import { AddressFormDialog } from '@/features/morador/AddressFormDialog';
 import { moradorService } from '@/features/morador/morador.service';
 import { parseApiError, showApiErrorToast } from '@/lib/errors';
 import type { EnderecoUsuario } from '@/types/api';
 
 /**
- * Gerenciamento completo de endereços do Morador (`/enderecos` + ViaCEP).
+ * Gerenciamento completo de endereços do Morador (`/enderecos` + ViaCEP + GPS + Favoritos).
  */
 export function MoradorEnderecosPage() {
   const qc = useQueryClient();
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<EnderecoUsuario | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<EnderecoUsuario | null>(null);
+  const [togglingId, setTogglingId] = useState<number | null>(null);
 
   const enderecosQuery = useQuery({
     queryKey: ['morador', 'enderecos'],
@@ -34,11 +36,26 @@ export function MoradorEnderecosPage() {
     onError: (err) => {
       showApiErrorToast(
         err,
-        'Não foi possível remover este endereço. Verifique se ele não está vinculado a uma coleta.',
+        'Não foi possível remover este endereço.',
       );
       setDeleteTarget(null);
     },
   });
+
+  const handleToggleFavorite = async (endereco: EnderecoUsuario) => {
+    setTogglingId(endereco.id);
+    try {
+      await moradorService.updateEndereco(endereco.id, { favorito: !endereco.favorito });
+      await qc.invalidateQueries({ queryKey: ['morador', 'enderecos'] });
+      toast.success(
+        endereco.favorito ? 'Removido dos favoritos.' : 'Endereço marcado como favorito!',
+      );
+    } catch (err) {
+      showApiErrorToast(err, 'Não foi possível atualizar o favorito.');
+    } finally {
+      setTogglingId(null);
+    }
+  };
 
   const openCreate = () => {
     setEditing(null);
@@ -50,36 +67,41 @@ export function MoradorEnderecosPage() {
     setFormOpen(true);
   };
 
+  const enderecos = enderecosQuery.data ?? [];
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+    <div className="space-y-4">
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
         <div>
-          <h1 className="font-display text-2xl font-bold text-forest">Meus endereços</h1>
-          <p className="mt-1 text-base text-muted">
-            Cadastre e edite os locais onde os catadores podem retirar seus recicláveis.
+          <h1 className="font-display text-xl font-bold text-forest">Meus endereços</h1>
+          <p className="mt-0.5 text-sm text-muted">
+            Cadastre locais buscando pelo nome (ex.: USP), CEP ou GPS e marque os favoritos para
+            pedir coleta mais rápido.
           </p>
         </div>
 
-        <Button variant="primary" leftIcon={<Plus className="h-4 w-4" />} onClick={openCreate}>
+        <Button
+          variant="primary"
+          size="sm"
+          leftIcon={<Plus className="h-4 w-4" />}
+          onClick={openCreate}
+        >
           Novo endereço
         </Button>
       </div>
 
       {enderecosQuery.isLoading ? (
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Skeleton className="h-36" />
-          <Skeleton className="h-36" />
-        </div>
+        <AddressCardSkeleton count={4} />
       ) : enderecosQuery.isError ? (
         <ErrorState
           message={parseApiError(enderecosQuery.error).message}
           onRetry={() => void enderecosQuery.refetch()}
         />
-      ) : (enderecosQuery.data?.length ?? 0) === 0 ? (
+      ) : enderecos.length === 0 ? (
         <EmptyState
           icon={<MapPin className="h-5 w-5" />}
           title="Nenhum endereço cadastrado"
-          description="Adicione seu primeiro endereço com busca automática por CEP."
+          description="Adicione seu primeiro endereço buscando pelo nome do local, CEP ou localização GPS."
           action={
             <Button variant="primary" leftIcon={<Plus className="h-4 w-4" />} onClick={openCreate}>
               Cadastrar endereço
@@ -87,24 +109,49 @@ export function MoradorEnderecosPage() {
           }
         />
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2">
-          {(enderecosQuery.data ?? []).map((end) => (
+        <div className="grid gap-3 sm:grid-cols-2">
+          {enderecos.map((end) => (
             <article
               key={end.id}
-              className="flex flex-col justify-between rounded-2xl border border-border bg-surface p-5"
+              className="flex flex-col justify-between rounded-2xl border border-border bg-surface p-4"
             >
               <div>
-                <h2 className="font-display text-base font-bold text-forest">
-                  {end.logradouro}, {end.numero}
-                </h2>
-                {end.complemento && <p className="mt-1 text-sm text-muted">{end.complemento}</p>}
-                <p className="mt-1 text-base text-ink">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    {end.apelido && (
+                      <span className="mb-0.5 inline-block text-xs font-bold uppercase tracking-wide text-emerald">
+                        {end.apelido}
+                      </span>
+                    )}
+                    <h2 className="font-display text-sm font-bold text-forest">
+                      {end.logradouro}, {end.numero}
+                    </h2>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={togglingId === end.id}
+                    onClick={() => void handleToggleFavorite(end)}
+                    aria-label={end.favorito ? 'Remover dos favoritos' : 'Marcar como favorito'}
+                    title={end.favorito ? 'Remover dos favoritos' : 'Marcar como favorito'}
+                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border bg-surface-subtle/60 transition-colors duration-200 hover:bg-surface-subtle"
+                  >
+                    <Star
+                      className={`h-4 w-4 ${
+                        end.favorito ? 'fill-amber-400 text-amber-500' : 'text-muted'
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                {end.complemento && <p className="mt-1 text-xs text-muted">{end.complemento}</p>}
+                <p className="mt-1 text-sm text-ink">
                   {end.bairro} - {end.cidade}/{end.estado}
                 </p>
-                <p className="mt-1 text-sm text-muted tabular-nums">CEP {end.cep}</p>
+                <p className="mt-0.5 text-xs text-muted tabular-nums">CEP {end.cep}</p>
               </div>
 
-              <div className="mt-4 flex items-center gap-2 border-t border-border pt-3">
+              <div className="mt-3 flex items-center gap-2 border-t border-border pt-2.5">
                 <Button
                   variant="outline"
                   size="sm"
@@ -132,6 +179,7 @@ export function MoradorEnderecosPage() {
         open={formOpen}
         onOpenChange={setFormOpen}
         editingAddress={editing}
+        defaultFavorito={enderecos.length === 0}
         onSuccess={() => void qc.invalidateQueries({ queryKey: ['morador', 'enderecos'] })}
       />
 

@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { BrandMark } from '@/components/shared/BrandMark';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { useAuth } from '@/features/auth/AuthContext';
 import { authService } from '@/features/auth/auth.service';
 import { parseApiError } from '@/lib/errors';
@@ -19,12 +20,6 @@ const registerMoradorSchema = z
       .trim()
       .min(3, 'Informe seu nome completo.')
       .max(120, 'Máximo de 120 caracteres.'),
-    nomeUsuario: z
-      .string()
-      .trim()
-      .min(3, 'O nome de usuário deve ter pelo menos 3 caracteres.')
-      .max(50, 'Máximo de 50 caracteres.')
-      .regex(/^[a-zA-Z0-9._-]+$/, 'Use apenas letras, números, ponto, hífen ou underline.'),
     email: z.string().trim().email('Informe um e-mail válido.'),
     senha: z
       .string()
@@ -65,7 +60,6 @@ export function RegisterMoradorPage() {
     try {
       await authService.registerUsuario({
         nomeCompleto: values.nomeCompleto,
-        nomeUsuario: values.nomeUsuario,
         email: values.email.toLowerCase(),
         senha: values.senha,
       });
@@ -84,13 +78,16 @@ export function RegisterMoradorPage() {
 
   return (
     <main className="flex min-h-dvh flex-col justify-between bg-canvas px-4 py-8 sm:px-6">
-      <div className="mx-auto flex w-full max-w-lg items-center justify-between">
+      <div className="mx-auto flex w-full max-w-lg items-center justify-between gap-3">
         <Link to="/" className="rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald/40">
-          <BrandMark />
+          <BrandMark size="sm" />
         </Link>
-        <Link to="/entrar?perfil=morador" className="text-sm font-medium text-forest hover:text-emerald">
-          Já tenho conta
-        </Link>
+        <div className="flex items-center gap-3">
+          <ThemeToggle variant="compact" />
+          <Link to="/entrar?perfil=morador" className="text-sm font-medium text-forest hover:text-emerald">
+            Já tenho conta
+          </Link>
+        </div>
       </div>
 
       <section className="mx-auto my-8 w-full max-w-lg rounded-2xl border border-border bg-surface p-6 sm:p-8">
@@ -105,14 +102,6 @@ export function RegisterMoradorPage() {
             placeholder="Ex.: Maria Oliveira"
             error={errors.nomeCompleto?.message}
             {...register('nomeCompleto')}
-          />
-
-          <Input
-            label="Nome de usuário"
-            placeholder="Ex.: maria.oliveira"
-            hint="Identificador único sem espaços."
-            error={errors.nomeUsuario?.message}
-            {...register('nomeUsuario')}
           />
 
           <Input

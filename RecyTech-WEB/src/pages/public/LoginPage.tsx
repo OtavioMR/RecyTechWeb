@@ -9,6 +9,7 @@ import { BrandMark } from '@/components/shared/BrandMark';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
+import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { useAuth } from '@/features/auth/AuthContext';
 import { parseApiError } from '@/lib/errors';
 import { Role } from '@/types/api';
@@ -87,13 +88,16 @@ export function LoginPage() {
 
   return (
     <main className="flex min-h-dvh flex-col justify-between bg-canvas px-4 py-8 sm:px-6">
-      <div className="mx-auto flex w-full max-w-md items-center justify-between">
+      <div className="mx-auto flex w-full max-w-md items-center justify-between gap-3">
         <Link to="/" className="rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald/40">
-          <BrandMark />
+          <BrandMark size="sm" />
         </Link>
-        <Link to="/" className="text-sm font-medium text-muted hover:text-forest">
-          Voltar ao site
-        </Link>
+        <div className="flex items-center gap-3">
+          <ThemeToggle variant="compact" />
+          <Link to="/" className="text-sm font-medium text-muted hover:text-forest">
+            Voltar ao site
+          </Link>
+        </div>
       </div>
 
       <section className="mx-auto my-8 w-full max-w-md rounded-2xl border border-border bg-surface p-6 sm:p-8">

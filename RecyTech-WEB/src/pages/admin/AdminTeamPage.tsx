@@ -7,7 +7,8 @@ import { toast } from 'sonner';
 import { z } from 'zod';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
-import { ErrorState, Skeleton } from '@/components/ui/FeedbackStates';
+import { ErrorState } from '@/components/ui/FeedbackStates';
+import { AdminTableSkeleton } from '@/components/ui/Skeletons';
 import { Input, Select } from '@/components/ui/Input';
 import { ActivePill } from '@/components/ui/StatusPill';
 import { useAdminAuth } from '@/features/admin/AdminAuthContext';
@@ -202,7 +203,7 @@ export function AdminTeamPage() {
       </div>
 
       {adminsQuery.isLoading ? (
-        <Skeleton className="h-64 w-full" />
+        <AdminTableSkeleton columns={canManage ? 7 : 6} rows={5} />
       ) : adminsQuery.isError ? (
         <ErrorState
           message={parseApiError(adminsQuery.error).message}

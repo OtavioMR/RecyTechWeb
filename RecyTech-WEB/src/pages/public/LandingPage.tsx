@@ -1,9 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
-import { ArrowRight, Check, Home, Truck } from 'lucide-react';
+import { ArrowRight, Check, Home, MapPin, Recycle, Truck } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import catadorFlowImg from '@/assets/images/catador-flow.jpg';
-import heroUrbanImg from '@/assets/images/hero-urban-recycling.jpg';
 import moradorFlowImg from '@/assets/images/morador-flow.jpg';
 import { PublicHeader } from '@/components/layout/PublicHeader';
 import { BrandMark } from '@/components/shared/BrandMark';
@@ -25,9 +24,10 @@ const FALLBACK_MATERIAIS: TipoLixo[] = [
 type AudienceTab = 'morador' | 'catador';
 
 /**
- * Página inicial pública da RecyTech.
- * Apresenta a proposta da plataforma com abertura em largura total, alternância clara
- * entre Morador e Catador e listagem dinâmica dos materiais aceitos.
+ * Página inicial pública da RecyTech:
+ * - Abre com a Logo Oficial do carro RecyTech em destaque;
+ * - Separa claramente as jornadas de Morador e Catador (Entrar ou Cadastrar);
+ * - Apresenta as 4 etapas estilo Uber/99 e os materiais aceitos.
  */
 export function LandingPage() {
   const [audience, setAudience] = useState<AudienceTab>('morador');
@@ -46,46 +46,101 @@ export function LandingPage() {
       <PublicHeader />
 
       <main>
-        {/* Abertura em largura total sangrando até y = 0 */}
-        <section className="relative flex min-h-[86dvh] items-center overflow-hidden pt-20 pb-20 sm:min-h-[90dvh]">
-          <img
-            src={heroUrbanImg}
-            alt="Veículo elétrico urbano coletando recicláveis separados em rua arborizada"
-            className="absolute inset-0 h-full w-full object-cover object-center"
-          />
+        {/* Abertura com Logo Oficial e Escolha Clara entre Morador e Catador */}
+        <section className="relative overflow-hidden border-b border-border bg-gradient-to-b from-surface via-canvas to-canvas py-12 sm:py-20">
           <div
             aria-hidden="true"
-            className="absolute inset-0 bg-gradient-to-b from-[#F4F7F5]/92 via-[#F4F7F5]/72 to-[#F4F7F5]/20 lg:bg-gradient-to-r lg:from-[#F4F7F5]/95 lg:via-[#F4F7F5]/75 lg:to-transparent"
+            className="pointer-events-none absolute -top-24 left-1/2 h-80 w-[42rem] -translate-x-1/2 rounded-full bg-emerald/10 blur-3xl"
           />
 
-          <div className="relative z-10 mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8">
-            <div className="max-w-3xl">
-              <h1 className="font-display text-[clamp(2.75rem,6.5vw,5.25rem)] font-extrabold leading-[0.96] tracking-tight text-forest">
-                Reciclagem sob demanda na porta de casa
-              </h1>
-              <p className="mt-5 max-w-[54ch] text-base leading-relaxed text-forest/90 sm:text-lg">
-                Conectamos moradores com recicláveis separados a catadores parceiros da região, com
-                acompanhamento em tempo real até a retirada.
-              </p>
-              <div className="mt-8 flex flex-wrap items-center gap-5">
-                <Link to="/cadastro/morador">
-                  <Button size="lg" variant="primary" rightIcon={<ArrowRight className="h-4 w-4" />}>
-                    Solicitar primeira coleta
-                  </Button>
-                </Link>
-                <Link
-                  to="/cadastro/catador"
-                  className="text-base font-semibold text-forest underline decoration-forest/35 underline-offset-4 transition-colors duration-200 hover:text-emerald hover:decoration-emerald"
-                >
-                  Sou catador parceiro
-                </Link>
+          <div className="relative mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+            <div className="mx-auto max-w-3xl text-center">
+              <div className="flex justify-center">
+                <BrandMark size="hero" />
               </div>
+
+              <h1 className="mt-6 font-display text-[clamp(2.25rem,5.5vw,4rem)] font-extrabold leading-[1.02] tracking-tight text-forest">
+                Conectando pessoas à reciclagem na porta de casa
+              </h1>
+              <p className="mx-auto mt-4 max-w-[56ch] text-base leading-relaxed text-muted sm:text-lg">
+                Marque seu local no mapa, escolha os materiais separados e acompanhe o catador em
+                tempo real até a retirada.
+              </p>
+            </div>
+
+            {/* Cartões de Entrada Imediata: Morador vs Catador */}
+            <div className="mx-auto mt-10 grid max-w-4xl gap-5 md:grid-cols-2">
+              <article className="flex flex-col justify-between rounded-2xl border border-border bg-surface p-6 shadow-xs transition-colors duration-200 hover:border-emerald/50 sm:p-7">
+                <div>
+                  <div className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-status-progress-bg text-emerald">
+                    <Home className="h-5 w-5" />
+                  </div>
+                  <h2 className="mt-4 font-display text-xl font-bold text-forest">
+                    Sou Morador
+                  </h2>
+                  <p className="mt-2 text-base text-muted">
+                    Tem recicláveis em casa? Peça uma coleta em 4 etapas simples com mapa e
+                    endereços favoritos.
+                  </p>
+                </div>
+
+                <div className="mt-6 flex flex-col gap-2.5">
+                  <Link to="/cadastro/morador">
+                    <Button
+                      variant="primary"
+                      size="lg"
+                      fullWidth
+                      rightIcon={<ArrowRight className="h-4 w-4" />}
+                    >
+                      Solicitar coleta (Criar conta)
+                    </Button>
+                  </Link>
+                  <Link to="/entrar?perfil=morador">
+                    <Button variant="outline" size="md" fullWidth>
+                      Já tenho conta de morador — Entrar
+                    </Button>
+                  </Link>
+                </div>
+              </article>
+
+              <article className="flex flex-col justify-between rounded-2xl border border-border bg-surface p-6 shadow-xs transition-colors duration-200 hover:border-teal/50 sm:p-7">
+                <div>
+                  <div className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-status-active-bg text-teal">
+                    <Truck className="h-5 w-5" />
+                  </div>
+                  <h2 className="mt-4 font-display text-xl font-bold text-forest">
+                    Sou Catador Parceiro
+                  </h2>
+                  <p className="mt-2 text-base text-muted">
+                    Receba solicitações reais na sua rota com endereço, volume estimado e atalho de
+                    navegação.
+                  </p>
+                </div>
+
+                <div className="mt-6 flex flex-col gap-2.5">
+                  <Link to="/cadastro/catador">
+                    <Button
+                      variant="teal"
+                      size="lg"
+                      fullWidth
+                      rightIcon={<ArrowRight className="h-4 w-4" />}
+                    >
+                      Cadastrar como catador
+                    </Button>
+                  </Link>
+                  <Link to="/entrar?perfil=catador">
+                    <Button variant="outline" size="md" fullWidth>
+                      Já tenho conta de catador — Entrar
+                    </Button>
+                  </Link>
+                </div>
+              </article>
             </div>
           </div>
         </section>
 
         {/* Seletor de jornada: Morador vs Catador */}
-        <section id="perfis" className="border-t border-border bg-surface py-16 sm:py-24">
+        <section id="perfis" className="bg-surface py-16 sm:py-24">
           <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
             <div className="flex flex-col justify-between gap-6 md:flex-row md:items-end">
               <div>
@@ -93,7 +148,8 @@ export function LandingPage() {
                   Duas jornadas integradas na mesma plataforma
                 </h2>
                 <p className="mt-2 max-w-[60ch] text-base text-muted">
-                  Alterne para ver como o aplicativo organiza a rotina de quem descarta e de quem coleta.
+                  Alterne para ver como o aplicativo organiza a rotina de quem descarta e de quem
+                  coleta.
                 </p>
               </div>
 
@@ -109,7 +165,7 @@ export function LandingPage() {
             </div>
 
             <div className="mt-10 grid items-center gap-10 lg:grid-cols-12">
-              <div className="overflow-hidden rounded-2xl bg-surface-subtle lg:col-span-6">
+              <div className="overflow-hidden rounded-2xl border border-border bg-surface-subtle lg:col-span-6">
                 <img
                   src={audience === 'morador' ? moradorFlowImg : catadorFlowImg}
                   alt={
@@ -125,20 +181,20 @@ export function LandingPage() {
                 {audience === 'morador' ? (
                   <div>
                     <h3 className="font-display text-2xl font-bold text-forest">
-                      Chame um catador sem sair do endereço
+                      Chame um catador pelo mapa sem complicação
                     </h3>
                     <p className="mt-3 max-w-[55ch] text-base leading-relaxed text-muted">
-                      Selecione os materiais separados em casa, estime o volume de cada item e acompanhe
-                      cada etapa da retirada pelo celular.
+                      Use sua localização atual ou busque pelo CEP, escolha os materiais em passos
+                      guiados e acompanhe cada etapa pelo celular.
                     </p>
                     <ul className="mt-6 space-y-3 border-t border-border pt-6 text-base text-ink">
                       <li className="flex items-start gap-3">
                         <Check className="mt-1 h-4 w-4 shrink-0 text-emerald" />
-                        <span>Pedido rápido em tela única com preenchimento automático via CEP</span>
+                        <span>Mapa inicial com GPS e endereços favoritos em 1 toque</span>
                       </li>
                       <li className="flex items-start gap-3">
                         <Check className="mt-1 h-4 w-4 shrink-0 text-emerald" />
-                        <span>Linha do tempo ao vivo: solicitado, aceito, a caminho e concluído</span>
+                        <span>Solicitação em 4 etapas claras pensadas para o celular</span>
                       </li>
                       <li className="flex items-start gap-3">
                         <Check className="mt-1 h-4 w-4 shrink-0 text-emerald" />
@@ -159,8 +215,8 @@ export function LandingPage() {
                       Receba chamadas reais na sua rota diária
                     </h3>
                     <p className="mt-3 max-w-[55ch] text-base leading-relaxed text-muted">
-                      Veja os pedidos pendentes com bairro, volume estimado e instruções de retirada antes
-                      de aceitar com um toque.
+                      Veja os pedidos pendentes com bairro, volume estimado e instruções de retirada
+                      antes de aceitar com um toque.
                     </p>
                     <ul className="mt-6 space-y-3 border-t border-border pt-6 text-base text-ink">
                       <li className="flex items-start gap-3">
@@ -190,51 +246,61 @@ export function LandingPage() {
           </div>
         </section>
 
-        {/* Como funciona */}
+        {/* Como funciona em 4 etapas */}
         <section id="como-funciona" className="border-t border-border bg-canvas py-16 sm:py-24">
           <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
             <h2 className="font-display text-2xl font-bold text-forest sm:text-3xl">
-              Como a coleta acontece
+              Como a coleta acontece em 4 etapas
             </h2>
             <p className="mt-2 max-w-[58ch] text-base text-muted">
-              Um fluxo direto pensado para funcionar rápido tanto em casa quanto na rua.
+              Um fluxo direto pensado para funcionar rápido no computador e no celular.
             </p>
 
-            <div className="mt-10 grid divide-y divide-border rounded-2xl border border-border bg-surface md:grid-cols-3 md:divide-x md:divide-y-0">
-              <div className="p-7">
-                <span className="font-display text-sm font-semibold text-emerald tabular-nums">
+            <div className="mt-10 grid divide-y divide-border rounded-2xl border border-border bg-surface sm:grid-cols-2 sm:divide-x sm:divide-y-0 lg:grid-cols-4">
+              <div className="p-6">
+                <span className="inline-flex items-center gap-1.5 font-display text-sm font-semibold text-emerald tabular-nums">
+                  <MapPin className="h-4 w-4" />
                   Etapa 1
                 </span>
                 <h3 className="mt-2 font-display text-base font-semibold text-forest">
-                  Separe e solicite em segundos
+                  Confirme o local no mapa
                 </h3>
-                <p className="mt-2 text-base leading-relaxed text-muted">
-                  Marque os materiais disponíveis, escolha entre pouco, médio ou muito e informe o
-                  endereço de retirada.
+                <p className="mt-2 text-sm leading-relaxed text-muted">
+                  Use sua localização atual, busque pelo CEP ou toque em um endereço favorito.
                 </p>
               </div>
-              <div className="p-7">
-                <span className="font-display text-sm font-semibold text-emerald tabular-nums">
+              <div className="p-6">
+                <span className="inline-flex items-center gap-1.5 font-display text-sm font-semibold text-emerald tabular-nums">
+                  <Recycle className="h-4 w-4" />
                   Etapa 2
                 </span>
                 <h3 className="mt-2 font-display text-base font-semibold text-forest">
-                  Catador parceiro assume a rota
+                  Escolha os materiais
                 </h3>
-                <p className="mt-2 text-base leading-relaxed text-muted">
-                  O pedido entra no radar de catadores habilitados com veículo e telefone verificados,
-                  evitando atrasos ou reservas duplicadas.
+                <p className="mt-2 text-sm leading-relaxed text-muted">
+                  Marque plástico, papel, vidro, metal, eletrônicos ou óleo separado em casa.
                 </p>
               </div>
-              <div className="p-7">
+              <div className="p-6">
                 <span className="font-display text-sm font-semibold text-emerald tabular-nums">
                   Etapa 3
                 </span>
                 <h3 className="mt-2 font-display text-base font-semibold text-forest">
-                  Acompanhe até a conclusão
+                  Estime a quantidade
                 </h3>
-                <p className="mt-2 text-base leading-relaxed text-muted">
-                  Morador e catador acompanham em tempo real cada mudança de status, da saída até a
-                  entrega concluída.
+                <p className="mt-2 text-sm leading-relaxed text-muted">
+                  Informe se há pequena quantidade, quantidade moderada ou grande volume.
+                </p>
+              </div>
+              <div className="p-6">
+                <span className="font-display text-sm font-semibold text-emerald tabular-nums">
+                  Etapa 4
+                </span>
+                <h3 className="mt-2 font-display text-base font-semibold text-forest">
+                  Acompanhe ao vivo
+                </h3>
+                <p className="mt-2 text-sm leading-relaxed text-muted">
+                  Veja quando um catador aceita, inicia o deslocamento e conclui a retirada.
                 </p>
               </div>
             </div>
@@ -270,22 +336,19 @@ export function LandingPage() {
         </section>
 
         {/* Faixa final de conversão */}
-        <section className="bg-forest py-16 text-white sm:py-20">
+        <section className="bg-brand-deep py-16 text-white sm:py-20">
           <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-6 px-4 sm:px-6 md:flex-row md:items-center lg:px-8">
             <div>
               <h2 className="font-display text-2xl font-bold text-white sm:text-3xl">
                 Pronto para agendar ou coletar hoje?
               </h2>
               <p className="mt-2 max-w-[54ch] text-base text-white/80">
-                Crie sua conta gratuitamente ou acesse seu painel para acompanhar coletas em andamento.
+                Crie sua conta gratuitamente ou acesse seu painel para acompanhar coletas em
+                andamento.
               </p>
             </div>
             <Link to="/entrar">
-              <Button
-                variant="outline"
-                size="lg"
-                className="border-transparent bg-surface text-forest hover:bg-surface-subtle"
-              >
+              <Button variant="inverted" size="lg">
                 Acessar minha conta
               </Button>
             </Link>
@@ -295,7 +358,7 @@ export function LandingPage() {
 
       <footer className="border-t border-border bg-canvas py-10">
         <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-6 px-4 sm:flex-row sm:items-center sm:px-6 lg:px-8">
-          <BrandMark subtitle="Coleta seletiva urbana" />
+          <BrandMark size="sm" subtitle="Coleta seletiva urbana" />
           <div className="flex flex-wrap items-center gap-6 text-sm text-muted">
             <Link to="/entrar?perfil=morador" className="hover:text-forest">
               Entrar como morador

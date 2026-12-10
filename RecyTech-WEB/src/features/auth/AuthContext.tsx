@@ -84,8 +84,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const authenticated: AuthenticatedUser = {
       id: res.usuario.id,
       nomeCompleto: res.usuario.nomeCompleto,
-      nomeUsuario: res.usuario.nomeUsuario,
       email: res.usuario.email,
+      avatarUrl: res.usuario.avatarUrl ?? null,
       role: Role.USUARIO,
     };
     setUser(authenticated);
@@ -98,8 +98,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const authenticated: AuthenticatedUser = {
       id: res.catador.id,
       nomeCompleto: res.catador.nomeCompleto,
-      nomeUsuario: res.catador.nomeUsuario,
       email: res.catador.email,
+      avatarUrl: res.catador.avatarUrl ?? null,
       role: Role.CATADOR,
     };
     setUser(authenticated);

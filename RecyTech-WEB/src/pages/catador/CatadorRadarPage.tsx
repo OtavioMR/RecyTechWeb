@@ -4,26 +4,23 @@ import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/Button';
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/FeedbackStates';
+import { PedidoCardSkeleton } from '@/components/ui/Skeletons';
 import { Input } from '@/components/ui/Input';
 import { ActivePickupPanel } from '@/features/catador/ActivePickupPanel';
+import { UserAvatar } from '@/components/shared/UserAvatar';
 import { VehicleFormDialog } from '@/features/catador/VehicleFormDialog';
 import { catadorService } from '@/features/catador/catador.service';
 import { parseApiError, showApiErrorToast } from '@/lib/errors';
 import { formatPhoneInput, formatRelativeWait } from '@/lib/maps';
 import { LIVE_POLLING_MS } from '@/lib/queryClient';
-import { QuantidadeItem, StatusPedido } from '@/types/api';
+import { getVolumeMeta } from '@/lib/volume';
+import { StatusPedido } from '@/types/api';
 
 const ACTIVE_STATUSES = new Set<StatusPedido>([
   StatusPedido.ACEITO,
   StatusPedido.A_CAMINHO,
   StatusPedido.EM_COLETA,
 ]);
-
-const VOLUME_LABELS: Record<QuantidadeItem, string> = {
-  [QuantidadeItem.POUCO]: 'Pouco',
-  [QuantidadeItem.MEDIO]: 'Médio',
-  [QuantidadeItem.MUITO]: 'Muito',
-};
 
 /**
  * Radar ao vivo do Catador:
@@ -216,15 +213,18 @@ export function CatadorRadarPage() {
       <section className="space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="font-display text-lg font-bold text-forest">
-            Disponíveis agora ({disponiveisQuery.data?.length ?? 0})
+            Disponíveis agora (
+            {disponiveisQuery.isLoading ? (
+              <Skeleton className="inline-block h-5 w-8 align-middle rounded-md" />
+            ) : (
+              disponiveisQuery.data?.length ?? 0
+            )}
+            )
           </h2>
         </div>
 
         {disponiveisQuery.isLoading ? (
-          <div className="space-y-3">
-            <Skeleton className="h-36 w-full" />
-            <Skeleton className="h-36 w-full" />
-          </div>
+          <PedidoCardSkeleton count={3} variant="catador-radar" />
         ) : disponiveisQuery.isError ? (
           <ErrorState
             message={parseApiError(disponiveisQuery.error).message}
@@ -254,10 +254,17 @@ export function CatadorRadarPage() {
                       <h3 className="font-display text-base font-bold text-forest">
                         {pedido.endereco.bairro}, {pedido.endereco.cidade}/{pedido.endereco.estado}
                       </h3>
-                      <p className="mt-0.5 text-sm text-muted tabular-nums">
-                        Pedido #{pedido.id} • Solicitante: {pedido.usuario.nomeCompleto} •{' '}
-                        {formatRelativeWait(pedido.criadoEm)}
-                      </p>
+                      <div className="mt-1 flex items-center gap-2 text-sm text-muted tabular-nums">
+                        <UserAvatar
+                          name={pedido.usuario.nomeCompleto}
+                          avatarUrl={pedido.usuario.avatarUrl}
+                          size="sm"
+                        />
+                        <span>
+                          Pedido #{pedido.id} • {pedido.usuario.nomeCompleto} •{' '}
+                          {formatRelativeWait(pedido.criadoEm)}
+                        </span>
+                      </div>
                     </div>
 
                     <div className="flex items-center gap-2">
@@ -294,7 +301,7 @@ export function CatadorRadarPage() {
                         className="inline-flex items-center gap-1 rounded-lg bg-surface-subtle px-2.5 py-1 text-sm text-forest"
                       >
                         <span className="font-medium">{item.tipoLixo.nome}</span>
-                        <span className="text-muted">({VOLUME_LABELS[item.quantidade]})</span>
+                        <span className="text-muted">({getVolumeMeta(item.quantidade).shortLabel})</span>
                       </span>
                     ))}
                   </div>

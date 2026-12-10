@@ -1,22 +1,40 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, MapPin, Plus } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { MaterialIcon } from '@/components/shared/MaterialIcon';
 import { OrderTimeline } from '@/components/shared/OrderTimeline';
+import { UserAvatar } from '@/components/shared/UserAvatar';
 import { Button } from '@/components/ui/Button';
-import { ErrorState, Skeleton } from '@/components/ui/FeedbackStates';
-import { Select, Textarea } from '@/components/ui/Input';
-import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { StatusPill } from '@/components/ui/StatusPill';
 import { authService } from '@/features/auth/auth.service';
 import { AddressFormDialog } from '@/features/morador/AddressFormDialog';
 import { CancelPedidoDialog } from '@/features/morador/CancelPedidoDialog';
 import { moradorService } from '@/features/morador/morador.service';
-import { parseApiError, showApiErrorToast } from '@/lib/errors';
+import { StepLocation, type QuickLocationDraft } from '@/features/morador/wizard/StepLocation';
+import { StepMaterials } from '@/features/morador/wizard/StepMaterials';
+import { StepQuantity } from '@/features/morador/wizard/StepQuantity';
+import { StepReview } from '@/features/morador/wizard/StepReview';
+import { showApiErrorToast } from '@/lib/errors';
+import {
+  distanceInMeters,
+  enrichQuickAddress,
+  formatReverseGeocodedLabel,
+  geocodeAddress,
+  getBrowserLocation,
+  getIpLocation,
+  resolvePlaceDetails,
+  reverseGeocode,
+  type PlaceSuggestion,
+} from '@/lib/geocoding';
 import { formatAddressLine, formatDateTime } from '@/lib/maps';
 import { LIVE_POLLING_MS } from '@/lib/queryClient';
-import { QuantidadeItem, StatusPedido, type EnderecoUsuario, type Pedido } from '@/types/api';
+import { getVolumeMeta } from '@/lib/volume';
+import {
+  QuantidadeItem,
+  StatusPedido,
+  type CreateEnderecoPayload,
+  type EnderecoUsuario,
+  type Pedido,
+} from '@/types/api';
 
 const ACTIVE_STATUSES = new Set<StatusPedido>([
   StatusPedido.PENDENTE,
@@ -25,24 +43,43 @@ const ACTIVE_STATUSES = new Set<StatusPedido>([
   StatusPedido.EM_COLETA,
 ]);
 
-const VOLUME_LABELS: Record<QuantidadeItem, string> = {
-  [QuantidadeItem.POUCO]: 'Pouco',
-  [QuantidadeItem.MEDIO]: 'Médio',
-  [QuantidadeItem.MUITO]: 'Muito',
-};
+const DEFAULT_MAP_CENTER: [number, number] = [-23.55052, -46.633308];
 
 /**
- * Tela principal do Morador:
- * - Exibe o rastreamento ao vivo caso exista coleta em andamento (polling seguro de 12s);
- * - Apresenta o compositor rápido em tela única para solicitar nova coleta.
+ * Tela principal do Morador em 4 etapas:
+ * 1. Mapa no topo + Local da retirada compacto com busca, favoritos e GPS sob demanda;
+ * 2. Seleção visual de materiais recicláveis;
+ * 3. Estimativa amigável de quantidade;
+ * 4. Revisão e confirmação com retorno direto ao alterar endereço.
  */
 export function MoradorHomePage() {
   const qc = useQueryClient();
 
-  const [selectedItems, setSelectedItems] = useState<Record<number, QuantidadeItem>>({});
+  const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
+  const [returningToReview, setReturningToReview] = useState(false);
   const [selectedEnderecoId, setSelectedEnderecoId] = useState<string>('');
+  const [selectedMaterialIds, setSelectedMaterialIds] = useState<number[]>([]);
+  const [defaultVolume, setDefaultVolume] = useState<QuantidadeItem>(QuantidadeItem.MEDIO);
+  const [perMaterialVolume, setPerMaterialVolume] = useState<Record<number, QuantidadeItem>>({});
   const [observacao, setObservacao] = useState('');
+
+  const [mapCenter, setMapCenter] = useState<[number, number]>(DEFAULT_MAP_CENTER);
+  const [mapZoom, setMapZoom] = useState<number>(15);
+  const [markerPosition, setMarkerPosition] = useState<[number, number] | null>(null);
+  const [isLocating, setIsLocating] = useState(false);
+  const [isSavingQuickLocation, setIsSavingQuickLocation] = useState(false);
+  const [quickLocation, setQuickLocation] = useState<QuickLocationDraft | null>(null);
+  const [locationError, setLocationError] = useState<string | null>(null);
+  const [selectionNonce, setSelectionNonce] = useState(0);
+
+  const initialLocateAttemptedRef = useRef(false);
+  const advanceAfterAddressCreateRef = useRef(false);
+  const reverseGeocodeSeqRef = useRef(0);
+
   const [addressDialogOpen, setAddressDialogOpen] = useState(false);
+  const [gpsAddressDraft, setGpsAddressDraft] = useState<Partial<CreateEnderecoPayload> | undefined>(
+    undefined,
+  );
   const [cancelTarget, setCancelTarget] = useState<Pedido | null>(null);
 
   const tiposQuery = useQuery({
@@ -66,24 +103,300 @@ export function MoradorHomePage() {
     refetchIntervalInBackground: false,
   });
 
-  useEffect(() => {
-    const first = enderecosQuery.data?.[0];
-    if (first && !selectedEnderecoId) {
-      setSelectedEnderecoId(String(first.id));
-    }
-  }, [enderecosQuery.data, selectedEnderecoId]);
+  const enderecos = useMemo(() => enderecosQuery.data ?? [], [enderecosQuery.data]);
+  const tipos = useMemo(() => tiposQuery.data ?? [], [tiposQuery.data]);
+
+  const selectedEndereco = useMemo(
+    () => enderecos.find((e) => String(e.id) === selectedEnderecoId) ?? null,
+    [enderecos, selectedEnderecoId],
+  );
+
+  const selectedTipos = useMemo(() => {
+    const idSet = new Set(selectedMaterialIds);
+    return tipos.filter((t) => idSet.has(t.id));
+  }, [tipos, selectedMaterialIds]);
 
   const activePedido = useMemo(
     () => pedidosQuery.data?.find((p) => ACTIVE_STATUSES.has(p.status)) ?? null,
     [pedidosQuery.data],
   );
 
+  const handleSelectEndereco = useCallback((end: EnderecoUsuario) => {
+    reverseGeocodeSeqRef.current += 1;
+    setQuickLocation(null);
+    setLocationError(null);
+    setSelectedEnderecoId(String(end.id));
+    setSelectionNonce((n) => n + 1);
+  }, []);
+
+  const populateQuickLocationFromCoords = useCallback(
+    async (
+      lat: number,
+      lng: number,
+      source: QuickLocationDraft['source'],
+      fallbackLabel: string,
+    ) => {
+      const seq = ++reverseGeocodeSeqRef.current;
+      try {
+        const addr = await reverseGeocode(lat, lng);
+        if (seq !== reverseGeocodeSeqRef.current) return;
+        const label = formatReverseGeocodedLabel(addr) || fallbackLabel;
+        setQuickLocation((prev) =>
+          prev && prev.lat === lat && prev.lng === lng
+            ? {
+                ...prev,
+                label,
+                logradouro: addr.logradouro || prev.logradouro,
+                numero: addr.numero || prev.numero,
+                bairro: addr.bairro || prev.bairro,
+                cidade: addr.cidade || prev.cidade,
+                estado: addr.estado || prev.estado,
+                cep: addr.cep || prev.cep,
+                resolving: false,
+              }
+            : {
+                lat,
+                lng,
+                source,
+                label,
+                logradouro: addr.logradouro,
+                numero: addr.numero,
+                complemento: '',
+                bairro: addr.bairro,
+                cidade: addr.cidade,
+                estado: addr.estado,
+                cep: addr.cep,
+                resolving: false,
+              },
+        );
+      } catch {
+        if (seq !== reverseGeocodeSeqRef.current) return;
+        setQuickLocation((prev) =>
+          prev
+            ? {
+                ...prev,
+                label: prev.label || fallbackLabel,
+                resolving: false,
+              }
+            : null,
+        );
+      }
+    },
+    [],
+  );
+
+  // Detecção inicial inteligente:
+  // Só usa GPS se a precisão for real (<= 1000m). Caso contrário (ou se falhar),
+  // prioriza o endereço favorito/salvo do usuário; se não houver nenhum, centraliza por IP sem pino errado.
+  useEffect(() => {
+    if (!enderecosQuery.isSuccess || initialLocateAttemptedRef.current) return;
+    initialLocateAttemptedRef.current = true;
+
+    let cancelled = false;
+    setIsLocating(true);
+
+    void getBrowserLocation()
+      .then(async (coords) => {
+        if (cancelled) return;
+        if (coords.accuracy && coords.accuracy > 1000) {
+          throw new Error('INACCURATE_FIX');
+        }
+
+        const matched = enderecos.find(
+          (e) =>
+            e.latitude != null &&
+            e.longitude != null &&
+            distanceInMeters(
+              { lat: coords.lat, lng: coords.lng },
+              { lat: e.latitude, lng: e.longitude },
+            ) <= 80,
+        );
+
+        if (matched) {
+          handleSelectEndereco(matched);
+          return;
+        }
+
+        const pos: [number, number] = [coords.lat, coords.lng];
+        setSelectedEnderecoId('');
+        setLocationError(null);
+        setMapCenter(pos);
+        setMapZoom(16);
+        setMarkerPosition(pos);
+        setQuickLocation({
+          lat: coords.lat,
+          lng: coords.lng,
+          source: 'gps',
+          label: 'Identificando endereço...',
+          logradouro: '',
+          numero: '',
+          complemento: '',
+          bairro: '',
+          cidade: '',
+          estado: '',
+          cep: '',
+          resolving: true,
+        });
+        await populateQuickLocationFromCoords(
+          coords.lat,
+          coords.lng,
+          'gps',
+          'Sua localização atual',
+        );
+      })
+      .catch(async () => {
+        if (cancelled) return;
+        if (enderecos.length > 0) {
+          const preferred = enderecos.find((e) => e.favorito) ?? enderecos[0];
+          handleSelectEndereco(preferred);
+          return;
+        }
+
+        try {
+          const ipLoc = await getIpLocation();
+          if (cancelled) return;
+          setMapCenter([ipLoc.lat, ipLoc.lng]);
+          setMapZoom(12);
+        } catch {
+          // mantém centro padrão se IP falhar
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setIsLocating(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [enderecosQuery.isSuccess, enderecos, handleSelectEndereco, populateQuickLocationFromCoords]);
+
+  const handleLocateGps = async () => {
+    setIsLocating(true);
+    setLocationError(null);
+    try {
+      const coords = await getBrowserLocation();
+      const matched = enderecos.find(
+        (e) =>
+          e.latitude != null &&
+          e.longitude != null &&
+          distanceInMeters(
+            { lat: coords.lat, lng: coords.lng },
+            { lat: e.latitude, lng: e.longitude },
+          ) <= 80,
+      );
+
+      if (matched) {
+        handleSelectEndereco(matched);
+        return;
+      }
+
+      const pos: [number, number] = [coords.lat, coords.lng];
+      setSelectedEnderecoId('');
+      setMapCenter(pos);
+      setMapZoom(16);
+      setMarkerPosition(pos);
+      if (coords.accuracy && coords.accuracy > 1500) {
+        setLocationError(
+          'Seu dispositivo retornou uma localização aproximada. Arraste o pino ou busque sua rua.',
+        );
+      }
+      setQuickLocation({
+        lat: coords.lat,
+        lng: coords.lng,
+        source: 'gps',
+        label: 'Identificando endereço...',
+        logradouro: '',
+        numero: '',
+        complemento: '',
+        bairro: '',
+        cidade: '',
+        estado: '',
+        cep: '',
+        resolving: true,
+      });
+      await populateQuickLocationFromCoords(
+        coords.lat,
+        coords.lng,
+        'gps',
+        'Sua localização atual',
+      );
+    } catch {
+      setLocationError(
+        'Não foi possível obter sua localização precisa. Busque sua rua acima ou toque no mapa.',
+      );
+    } finally {
+      setIsLocating(false);
+    }
+  };
+
+  // Limpa selectedEnderecoId caso o endereço selecionado tenha sido removido
+  useEffect(() => {
+    if (
+      selectedEnderecoId &&
+      enderecos.length > 0 &&
+      !enderecos.some((e) => String(e.id) === selectedEnderecoId)
+    ) {
+      setSelectedEnderecoId('');
+    }
+  }, [enderecos, selectedEnderecoId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!selectedEndereco) return;
+
+    const isCentroBairro = /^(centro|sé|se|república|republica|bela vista|consolação|consolacao)$/i.test(
+      selectedEndereco.bairro.trim(),
+    );
+    const looksLikeSpCenterIp =
+      selectedEndereco.latitude != null &&
+      selectedEndereco.longitude != null &&
+      !isCentroBairro &&
+      Math.abs(selectedEndereco.latitude - -23.5475) < 0.006 &&
+      Math.abs(selectedEndereco.longitude - -46.6361) < 0.006;
+
+    if (
+      selectedEndereco.latitude != null &&
+      selectedEndereco.longitude != null &&
+      !looksLikeSpCenterIp
+    ) {
+      const pos: [number, number] = [selectedEndereco.latitude, selectedEndereco.longitude];
+      setMapCenter(pos);
+      setMapZoom(16);
+      setMarkerPosition(pos);
+      return;
+    }
+
+    void geocodeAddress({
+      logradouro: selectedEndereco.logradouro,
+      numero: selectedEndereco.numero,
+      bairro: selectedEndereco.bairro,
+      cidade: selectedEndereco.cidade,
+      estado: selectedEndereco.estado,
+      cep: selectedEndereco.cep,
+    }).then((coords) => {
+      if (!cancelled && coords) {
+        const pos: [number, number] = [coords.lat, coords.lng];
+        setMapCenter(pos);
+        setMapZoom(16);
+        setMarkerPosition(pos);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedEndereco, selectionNonce]);
+
   const createMutation = useMutation({
     mutationFn: moradorService.createPedido,
     onSuccess: () => {
       toast.success('Coleta solicitada! Um catador da região já pode aceitar seu pedido.');
-      setSelectedItems({});
+      setSelectedMaterialIds([]);
+      setPerMaterialVolume({});
+      setDefaultVolume(QuantidadeItem.MEDIO);
       setObservacao('');
+      setReturningToReview(false);
+      setStep(1);
       void qc.invalidateQueries({ queryKey: ['morador', 'pedidos'] });
     },
     onError: (err) => {
@@ -104,51 +417,245 @@ export function MoradorHomePage() {
     },
   });
 
-  const toggleMaterial = (idTipoLixo: number) => {
-    setSelectedItems((prev) => {
-      const next = { ...prev };
-      if (next[idTipoLixo]) {
-        delete next[idTipoLixo];
-      } else {
-        next[idTipoLixo] = QuantidadeItem.MEDIO;
-      }
-      return next;
+  const handleMapPinMove = (lat: number, lng: number) => {
+    const pos: [number, number] = [lat, lng];
+    setSelectedEnderecoId('');
+    setLocationError(null);
+    setMapCenter(pos);
+    setMapZoom(16);
+    setMarkerPosition(pos);
+    setQuickLocation({
+      lat,
+      lng,
+      source: 'map',
+      label: 'Identificando endereço...',
+      logradouro: '',
+      numero: '',
+      complemento: '',
+      bairro: '',
+      cidade: '',
+      estado: '',
+      cep: '',
+      resolving: true,
     });
+    void populateQuickLocationFromCoords(lat, lng, 'map', 'Ponto selecionado no mapa');
   };
 
-  const updateVolume = (idTipoLixo: number, quantidade: QuantidadeItem) => {
-    setSelectedItems((prev) => ({ ...prev, [idTipoLixo]: quantidade }));
+  const handleSearchSelect = async (place: PlaceSuggestion) => {
+    const seq = ++reverseGeocodeSeqRef.current;
+    const pos: [number, number] = [place.lat, place.lng];
+    setSelectedEnderecoId('');
+    setLocationError(null);
+    setMapCenter(pos);
+    setMapZoom(16);
+    setMarkerPosition(pos);
+    setQuickLocation({
+      lat: place.lat,
+      lng: place.lng,
+      source: 'search',
+      label: place.label,
+      logradouro: place.address?.logradouro ?? '',
+      numero: place.address?.numero ?? '',
+      complemento: '',
+      bairro: place.address?.bairro ?? '',
+      cidade: place.address?.cidade ?? '',
+      estado: place.address?.estado ?? '',
+      cep: place.address?.cep ?? '',
+      resolving: true,
+    });
+
+    try {
+      const resolved = await resolvePlaceDetails(place);
+      if (seq !== reverseGeocodeSeqRef.current) return;
+      setQuickLocation({
+        lat: resolved.latitude,
+        lng: resolved.longitude,
+        source: 'search',
+        label: place.label,
+        logradouro: resolved.logradouro,
+        numero: resolved.numero,
+        complemento: '',
+        bairro: resolved.bairro,
+        cidade: resolved.cidade,
+        estado: resolved.estado,
+        cep: resolved.cep,
+        apelido: resolved.apelido,
+        resolving: false,
+      });
+    } catch {
+      if (seq !== reverseGeocodeSeqRef.current) return;
+      setQuickLocation((prev) => (prev ? { ...prev, resolving: false } : null));
+    }
   };
 
-  const selectedCount = Object.keys(selectedItems).length;
+  const handleUpdateQuickLocationField = (field: 'numero' | 'complemento', value: string) => {
+    setQuickLocation((prev) => (prev ? { ...prev, [field]: value } : null));
+  };
 
-  const handleCreatePedido = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (selectedCount === 0) {
-      toast.error('Selecione pelo menos 1 material reciclável.');
-      return;
+  const handleEditQuickLocationDetails = () => {
+    if (!quickLocation) return;
+    setGpsAddressDraft({
+      apelido: quickLocation.apelido,
+      cep: quickLocation.cep,
+      logradouro: quickLocation.logradouro,
+      numero: quickLocation.numero,
+      complemento: quickLocation.complemento,
+      bairro: quickLocation.bairro,
+      cidade: quickLocation.cidade,
+      estado: quickLocation.estado,
+      latitude: quickLocation.lat,
+      longitude: quickLocation.lng,
+      favorito: enderecos.length === 0,
+    });
+    advanceAfterAddressCreateRef.current = false;
+    setAddressDialogOpen(true);
+  };
+
+  const finishLocationStep = () => {
+    if (returningToReview) {
+      setReturningToReview(false);
+      setStep(4);
+    } else {
+      setStep(2);
+    }
+  };
+
+  const handleConfirmLocation = async (): Promise<'ok' | 'missing_numero' | 'blocked'> => {
+    if (selectedEndereco && !quickLocation) {
+      finishLocationStep();
+      return 'ok';
     }
 
-    const idEndereco = Number(selectedEnderecoId);
-    if (!idEndereco || Number.isNaN(idEndereco)) {
-      toast.error('Cadastre ou selecione um endereço para a retirada.');
+    if (!quickLocation) {
+      setLocationError('Selecione ou busque um endereço de retirada.');
+      return 'blocked';
+    }
+
+    if (quickLocation.resolving) {
+      return 'blocked';
+    }
+
+    if (!quickLocation.numero.trim()) {
+      toast.error('Informe o número do local (ou toque em "S/N") para continuar.');
+      return 'missing_numero';
+    }
+
+    setIsSavingQuickLocation(true);
+    try {
+      const enriched = await enrichQuickAddress({
+        logradouro: quickLocation.logradouro,
+        numero: quickLocation.numero,
+        bairro: quickLocation.bairro,
+        cidade: quickLocation.cidade,
+        estado: quickLocation.estado,
+        cep: quickLocation.cep,
+        lat: quickLocation.lat,
+        lng: quickLocation.lng,
+      });
+
+      const hasValidCep = /^\d{5}-?\d{3}$/.test(enriched.cep);
+      const hasValidUf = /^[A-Z]{2}$/.test(enriched.estado);
+      const isComplete =
+        Boolean(enriched.logradouro) &&
+        Boolean(enriched.numero) &&
+        Boolean(enriched.bairro) &&
+        Boolean(enriched.cidade) &&
+        hasValidUf &&
+        hasValidCep;
+
+      if (!isComplete) {
+        setGpsAddressDraft({
+          apelido: quickLocation.apelido,
+          cep: enriched.cep,
+          logradouro: enriched.logradouro,
+          numero: enriched.numero,
+          complemento: quickLocation.complemento,
+          bairro: enriched.bairro,
+          cidade: enriched.cidade,
+          estado: enriched.estado,
+          latitude: enriched.lat,
+          longitude: enriched.lng,
+          favorito: enderecos.length === 0,
+        });
+        advanceAfterAddressCreateRef.current = true;
+        setAddressDialogOpen(true);
+        return 'blocked';
+      }
+
+      const saved = await moradorService.createEndereco({
+        apelido: quickLocation.apelido || undefined,
+        cep: enriched.cep,
+        logradouro: enriched.logradouro,
+        numero: enriched.numero,
+        complemento: quickLocation.complemento.trim() || undefined,
+        bairro: enriched.bairro,
+        cidade: enriched.cidade,
+        estado: enriched.estado,
+        favorito: enderecos.length === 0,
+        latitude: enriched.lat,
+        longitude: enriched.lng,
+      });
+
+      await qc.invalidateQueries({ queryKey: ['morador', 'enderecos'] });
+      setSelectedEnderecoId(String(saved.id));
+      setSelectionNonce((n) => n + 1);
+      setQuickLocation(null);
+      setLocationError(null);
+      finishLocationStep();
+      return 'ok';
+    } catch (error) {
+      showApiErrorToast(error, 'Não foi possível salvar este local de retirada.');
+      return 'blocked';
+    } finally {
+      setIsSavingQuickLocation(false);
+    }
+  };
+
+  const handleAddressCreated = (saved: EnderecoUsuario) => {
+    reverseGeocodeSeqRef.current += 1;
+    void qc.invalidateQueries({ queryKey: ['morador', 'enderecos'] });
+    setSelectedEnderecoId(String(saved.id));
+    setSelectionNonce((n) => n + 1);
+    setGpsAddressDraft(undefined);
+    setQuickLocation(null);
+    setLocationError(null);
+    if (saved.latitude != null && saved.longitude != null) {
+      const pos: [number, number] = [saved.latitude, saved.longitude];
+      setMapCenter(pos);
+      setMarkerPosition(pos);
+    }
+    if (advanceAfterAddressCreateRef.current) {
+      advanceAfterAddressCreateRef.current = false;
+      finishLocationStep();
+    }
+  };
+
+  const toggleMaterial = (idTipoLixo: number) => {
+    setSelectedMaterialIds((prev) =>
+      prev.includes(idTipoLixo) ? prev.filter((id) => id !== idTipoLixo) : [...prev, idTipoLixo],
+    );
+  };
+
+  const handleConfirmOrder = () => {
+    if (!selectedEndereco) {
+      setStep(1);
+      return;
+    }
+    if (selectedMaterialIds.length === 0) {
+      toast.error('Selecione pelo menos 1 material reciclável.');
+      setStep(2);
       return;
     }
 
     const trimmedObs = observacao.trim();
     createMutation.mutate({
-      idEndereco,
+      idEndereco: selectedEndereco.id,
       observacao: trimmedObs.length > 0 ? trimmedObs : undefined,
-      itens: Object.entries(selectedItems).map(([id, quantidade]) => ({
-        idTipoLixo: Number(id),
-        quantidade,
+      itens: selectedMaterialIds.map((idTipoLixo) => ({
+        idTipoLixo,
+        quantidade: perMaterialVolume[idTipoLixo] ?? defaultVolume,
       })),
     });
-  };
-
-  const handleAddressCreated = (saved: EnderecoUsuario) => {
-    void qc.invalidateQueries({ queryKey: ['morador', 'enderecos'] });
-    setSelectedEnderecoId(String(saved.id));
   };
 
   const canCancelActive =
@@ -157,29 +664,22 @@ export function MoradorHomePage() {
       activePedido.status === StatusPedido.ACEITO);
 
   return (
-    <div className="space-y-8">
-      <div>
-        <h1 className="font-display text-2xl font-bold text-forest">Solicitar coleta</h1>
-        <p className="mt-1 text-base text-muted">
-          Escolha os materiais separados, ajuste o volume e confirme o endereço de retirada.
-        </p>
-      </div>
-
-      {/* Tracker ao vivo caso exista coleta em andamento */}
-      {activePedido && (
+    <div className="space-y-4">
+      {/* Acompanhamento ao vivo caso exista coleta em andamento */}
+      {step === 1 && activePedido && (
         <section
           aria-label="Coleta em andamento"
-          className="rounded-2xl border border-emerald/30 bg-surface p-5 sm:p-6"
+          className="rounded-2xl border border-emerald/35 bg-surface p-4 shadow-xs"
         >
-          <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex flex-wrap items-start justify-between gap-2.5">
             <div>
-              <div className="flex flex-wrap items-center gap-2.5">
-                <h2 className="font-display text-lg font-bold text-forest">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="font-display text-base font-bold text-forest">
                   Coleta #{activePedido.id} em andamento
                 </h2>
                 <StatusPill status={activePedido.status} />
               </div>
-              <p className="mt-1 text-sm text-muted tabular-nums">
+              <p className="mt-0.5 text-xs text-muted tabular-nums">
                 Solicitada em {formatDateTime(activePedido.criadoEm)}
               </p>
             </div>
@@ -195,228 +695,160 @@ export function MoradorHomePage() {
             )}
           </div>
 
-          <div className="mt-6">
+          <div className="mt-3.5">
             <OrderTimeline
               status={activePedido.status}
               cancelReason={activePedido.motivoCancelamento}
             />
           </div>
 
-          <div className="mt-6 grid gap-4 border-t border-border pt-4 sm:grid-cols-2">
+          <div className="mt-3.5 grid gap-3 border-t border-border pt-3 sm:grid-cols-2">
             <div>
-              <p className="text-sm font-medium text-muted">Endereço de retirada</p>
-              <p className="mt-1 text-base text-ink">{formatAddressLine(activePedido.endereco)}</p>
+              <p className="text-[11px] font-medium uppercase tracking-wide text-muted">
+                Endereço de retirada
+              </p>
+              <p className="mt-0.5 text-sm font-medium text-ink">
+                {formatAddressLine(activePedido.endereco)}
+              </p>
             </div>
             <div>
-              <p className="text-sm font-medium text-muted">Catador responsável</p>
-              <p className="mt-1 text-base text-ink">
-                {activePedido.catador
-                  ? activePedido.catador.nomeCompleto
-                  : 'Aguardando catador disponível aceitar'}
+              <p className="text-[11px] font-medium uppercase tracking-wide text-muted">
+                Catador responsável
               </p>
+              <div className="mt-0.5 flex items-center gap-2">
+                {activePedido.catador && (
+                  <UserAvatar
+                    name={activePedido.catador.nomeCompleto}
+                    avatarUrl={activePedido.catador.avatarUrl}
+                    size="sm"
+                  />
+                )}
+                <p className="text-sm text-ink">
+                  {activePedido.catador
+                    ? activePedido.catador.nomeCompleto
+                    : 'Aguardando catador próximo aceitar'}
+                </p>
+              </div>
             </div>
           </div>
 
-          <div className="mt-4 flex flex-wrap gap-2 border-t border-border pt-4">
+          <div className="mt-3 flex flex-wrap gap-1.5 border-t border-border pt-3">
             {activePedido.itens.map((item) => (
               <span
                 key={item.id}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-surface-subtle px-3 py-1.5 text-sm text-forest"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-surface-subtle px-2.5 py-1 text-xs text-forest"
               >
-                <span className="font-medium">{item.tipoLixo.nome}</span>
-                <span className="text-muted">({VOLUME_LABELS[item.quantidade]})</span>
+                <span className="font-semibold">{item.tipoLixo.nome}</span>
+                <span className="text-muted">({getVolumeMeta(item.quantidade).shortLabel})</span>
               </span>
             ))}
           </div>
         </section>
       )}
 
-      {/* Compositor Rápido em Tela Única */}
-      <form
-        onSubmit={handleCreatePedido}
-        className="space-y-6 rounded-2xl border border-border bg-surface p-5 sm:p-6"
-      >
-        <div>
-          <h2 className="font-display text-lg font-bold text-forest">
-            1. Quais materiais estão prontos?
-          </h2>
-          <p className="mt-1 text-sm text-muted">
-            Toque para selecionar e ajuste o volume estimado de cada item.
-          </p>
+      {/* Fluxo de 4 Etapas */}
+      {step === 1 && (
+        <StepLocation
+          enderecos={enderecos}
+          isLoading={enderecosQuery.isLoading}
+          isError={enderecosQuery.isError}
+          onRetry={() => void enderecosQuery.refetch()}
+          selectedEnderecoId={selectedEnderecoId}
+          onSelectEndereco={handleSelectEndereco}
+          quickLocation={quickLocation}
+          onUpdateQuickLocationField={handleUpdateQuickLocationField}
+          onEditQuickLocationDetails={handleEditQuickLocationDetails}
+          locationError={locationError}
+          mapCenter={mapCenter}
+          mapZoom={mapZoom}
+          markerPosition={markerPosition}
+          markerLabel={
+            quickLocation
+              ? quickLocation.label || 'Ponto selecionado no mapa'
+              : selectedEndereco
+                ? `${selectedEndereco.logradouro}, ${selectedEndereco.numero}`
+                : 'Sua localização'
+          }
+          isLocating={isLocating}
+          isSavingQuickLocation={isSavingQuickLocation}
+          onLocateGps={() => void handleLocateGps()}
+          onPinMove={handleMapPinMove}
+          onSelectSearchPlace={(place) => void handleSearchSelect(place)}
+          onOpenCreateAddress={() => {
+            setGpsAddressDraft(undefined);
+            advanceAfterAddressCreateRef.current = false;
+            setAddressDialogOpen(true);
+          }}
+          isEditingFromReview={returningToReview}
+          onCancelEditReview={() => {
+            setReturningToReview(false);
+            setStep(4);
+          }}
+          onConfirmLocation={handleConfirmLocation}
+        />
+      )}
 
-          {tiposQuery.isLoading ? (
-            <div className="mt-4 grid gap-3 sm:grid-cols-2">
-              <Skeleton className="h-24" />
-              <Skeleton className="h-24" />
-              <Skeleton className="h-24" />
-              <Skeleton className="h-24" />
-            </div>
-          ) : tiposQuery.isError ? (
-            <div className="mt-4">
-              <ErrorState
-                message={parseApiError(tiposQuery.error).message}
-                onRetry={() => void tiposQuery.refetch()}
-              />
-            </div>
-          ) : (
-            <div className="mt-4 grid gap-3 sm:grid-cols-2">
-              {(tiposQuery.data ?? []).map((tipo) => {
-                const selectedQty = selectedItems[tipo.id];
-                const isSelected = Boolean(selectedQty);
+      {step === 2 && (
+        <StepMaterials
+          tipos={tipos}
+          isLoading={tiposQuery.isLoading}
+          isError={tiposQuery.isError}
+          onRetry={() => void tiposQuery.refetch()}
+          selectedIds={selectedMaterialIds}
+          onToggle={toggleMaterial}
+          onBack={() => setStep(1)}
+          onNext={() => setStep(3)}
+        />
+      )}
 
-                return (
-                  <div
-                    key={tipo.id}
-                    className={[
-                      'rounded-xl border p-4 transition-colors duration-200',
-                      isSelected
-                        ? 'border-emerald bg-status-progress-bg/45'
-                        : 'border-border bg-surface hover:bg-surface-subtle/60',
-                    ].join(' ')}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => toggleMaterial(tipo.id)}
-                      aria-pressed={isSelected}
-                      className="flex w-full items-start justify-between gap-3 text-left focus-visible:outline-none"
-                    >
-                      <div className="flex items-start gap-3">
-                        <MaterialIcon name={tipo.nome} size="sm" />
-                        <div>
-                          <span className="block font-display text-base font-semibold text-forest">
-                            {tipo.nome}
-                          </span>
-                          {tipo.descricao && (
-                            <span className="mt-0.5 block text-sm text-muted">
-                              {tipo.descricao}
-                            </span>
-                          )}
-                        </div>
-                      </div>
+      {step === 3 && (
+        <StepQuantity
+          selectedTipos={selectedTipos}
+          defaultVolume={defaultVolume}
+          perMaterialVolume={perMaterialVolume}
+          onSelectDefaultVolume={setDefaultVolume}
+          onSelectMaterialVolume={(id, qty) =>
+            setPerMaterialVolume((prev) => ({ ...prev, [id]: qty }))
+          }
+          onBack={() => setStep(2)}
+          onNext={() => setStep(4)}
+        />
+      )}
 
-                      <span
-                        aria-hidden="true"
-                        className={[
-                          'mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border',
-                          isSelected
-                            ? 'border-emerald bg-emerald text-white'
-                            : 'border-border bg-surface',
-                        ].join(' ')}
-                      >
-                        {isSelected && <Check className="h-3.5 w-3.5" />}
-                      </span>
-                    </button>
-
-                    {isSelected && selectedQty && (
-                      <div className="mt-3 border-t border-emerald/20 pt-3">
-                        <SegmentedControl<QuantidadeItem>
-                          ariaLabel={`Volume de ${tipo.nome}`}
-                          size="sm"
-                          fullWidth
-                          value={selectedQty}
-                          onChange={(qty) => updateVolume(tipo.id, qty)}
-                          options={[
-                            { value: QuantidadeItem.POUCO, label: 'Pouco' },
-                            { value: QuantidadeItem.MEDIO, label: 'Médio' },
-                            { value: QuantidadeItem.MUITO, label: 'Muito' },
-                          ]}
-                        />
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        <div className="border-t border-border pt-6">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-display text-lg font-bold text-forest">2. Onde devemos coletar?</h2>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              leftIcon={<Plus className="h-4 w-4" />}
-              onClick={() => setAddressDialogOpen(true)}
-            >
-              Novo endereço
-            </Button>
-          </div>
-
-          {enderecosQuery.isLoading ? (
-            <Skeleton className="mt-3 h-11 w-full" />
-          ) : enderecosQuery.isError ? (
-            <div className="mt-3">
-              <ErrorState
-                message={parseApiError(enderecosQuery.error).message}
-                onRetry={() => void enderecosQuery.refetch()}
-              />
-            </div>
-          ) : (enderecosQuery.data?.length ?? 0) === 0 ? (
-            <div className="mt-3 flex flex-col items-start justify-between gap-3 rounded-xl border border-border bg-surface-subtle p-4 sm:flex-row sm:items-center">
-              <div className="flex items-center gap-3">
-                <MapPin className="h-5 w-5 text-emerald" />
-                <p className="text-base text-ink">
-                  Você ainda não possui nenhum endereço salvo.
-                </p>
-              </div>
-              <Button
-                type="button"
-                variant="primary"
-                size="sm"
-                onClick={() => setAddressDialogOpen(true)}
-              >
-                Cadastrar endereço
-              </Button>
-            </div>
-          ) : (
-            <div className="mt-3">
-              <Select
-                label="Endereço de retirada"
-                value={selectedEnderecoId}
-                onChange={(e) => setSelectedEnderecoId(e.target.value)}
-                options={(enderecosQuery.data ?? []).map((end) => ({
-                  value: String(end.id),
-                  label: `${end.logradouro}, ${end.numero} - ${end.bairro}, ${end.cidade}/${end.estado}`,
-                }))}
-              />
-            </div>
-          )}
-        </div>
-
-        <div className="border-t border-border pt-6">
-          <Textarea
-            label="Instruções para o catador (opcional)"
-            placeholder="Ex.: Sacolas separadas na portaria do bloco B, tocar interfone 42."
-            maxLength={300}
-            value={observacao}
-            onChange={(e) => setObservacao(e.target.value)}
-            hint={`${observacao.length}/300 caracteres`}
-          />
-        </div>
-
-        <div className="flex flex-col items-stretch justify-between gap-3 border-t border-border pt-5 sm:flex-row sm:items-center">
-          <p className="text-sm text-muted tabular-nums">
-            {selectedCount === 0
-              ? 'Nenhum material selecionado'
-              : `${selectedCount} ${selectedCount === 1 ? 'material selecionado' : 'materiais selecionados'}`}
-          </p>
-          <Button
-            type="submit"
-            variant="primary"
-            size="lg"
-            isLoading={createMutation.isPending}
-            disabled={selectedCount === 0 || !selectedEnderecoId}
-          >
-            Confirmar solicitação de coleta
-          </Button>
-        </div>
-      </form>
+      {step === 4 && selectedEndereco && (
+        <StepReview
+          endereco={selectedEndereco}
+          mapCenter={
+            selectedEndereco.latitude != null && selectedEndereco.longitude != null
+              ? [selectedEndereco.latitude, selectedEndereco.longitude]
+              : mapCenter
+          }
+          selectedTipos={selectedTipos}
+          defaultVolume={defaultVolume}
+          perMaterialVolume={perMaterialVolume}
+          observacao={observacao}
+          onChangeObservacao={setObservacao}
+          isSubmitting={createMutation.isPending}
+          onEditLocation={() => {
+            setReturningToReview(true);
+            setStep(1);
+          }}
+          onEditMaterials={() => setStep(2)}
+          onBack={() => setStep(3)}
+          onConfirm={handleConfirmOrder}
+        />
+      )}
 
       <AddressFormDialog
         open={addressDialogOpen}
-        onOpenChange={setAddressDialogOpen}
+        onOpenChange={(open) => {
+          setAddressDialogOpen(open);
+          if (!open) {
+            advanceAfterAddressCreateRef.current = false;
+          }
+        }}
+        initialValues={gpsAddressDraft}
+        defaultFavorito={enderecos.length === 0}
         onSuccess={handleAddressCreated}
       />
 

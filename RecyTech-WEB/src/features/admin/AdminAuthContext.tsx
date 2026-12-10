@@ -94,7 +94,6 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
     const authenticated: AuthenticatedUser = {
       id: res.administrador.id,
       nomeCompleto: res.administrador.nomeCompleto,
-      nomeUsuario: res.administrador.email,
       email: res.administrador.email,
       role: res.administrador.role,
       adminNivel: res.administrador.nivel,

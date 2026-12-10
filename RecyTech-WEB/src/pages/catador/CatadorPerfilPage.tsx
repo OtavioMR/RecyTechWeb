@@ -1,22 +1,27 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { Camera, Trash2 } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { z } from 'zod';
+import { AvatarCropDialog } from '@/components/shared/AvatarCropDialog';
+import { UserAvatar } from '@/components/shared/UserAvatar';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/Dialog';
-import { ErrorState, Skeleton } from '@/components/ui/FeedbackStates';
+import { ErrorState } from '@/components/ui/FeedbackStates';
+import { ProfilePageSkeleton } from '@/components/ui/Skeletons';
 import { Input } from '@/components/ui/Input';
+import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { useAuth } from '@/features/auth/AuthContext';
 import { catadorService } from '@/features/catador/catador.service';
+import { validateAvatarFile } from '@/lib/avatar';
 import { parseApiError, showApiErrorToast } from '@/lib/errors';
 import { formatPhoneInput } from '@/lib/maps';
 
 const accountSchema = z.object({
   nomeCompleto: z.string().trim().min(3, 'Informe seu nome completo.').max(120),
-  nomeUsuario: z.string().trim().min(3, 'Mínimo de 3 caracteres.').max(50),
   email: z.string().trim().email('Informe um e-mail válido.'),
   senha: z
     .string()
@@ -36,13 +41,16 @@ type AccountValues = z.infer<typeof accountSchema>;
 type ContactValues = z.infer<typeof contactSchema>;
 
 /**
- * Perfil do Catador (`/catadores/me` + `/dados-catador/me`), sem coleta de CPF.
+ * Perfil do Catador (`/catadores/me` + `/dados-catador/me`), com foto e tema.
  */
 export function CatadorPerfilPage() {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const { logout, refreshSession } = useAuth();
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [pendingAvatarFile, setPendingAvatarFile] = useState<File | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const meQuery = useQuery({
     queryKey: ['catador', 'me'],
@@ -61,7 +69,6 @@ export function CatadorPerfilPage() {
     if (!meQuery.data) return;
     accountForm.reset({
       nomeCompleto: meQuery.data.nomeCompleto,
-      nomeUsuario: meQuery.data.nomeUsuario,
       email: meQuery.data.dadosCatador?.email ?? '',
       senha: '',
     });
@@ -106,13 +113,52 @@ export function CatadorPerfilPage() {
     },
   });
 
+  const handleAvatarSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    try {
+      validateAvatarFile(file);
+      setPendingAvatarFile(file);
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : 'Não foi possível ler a imagem selecionada.',
+      );
+    }
+  };
+
+  const handleConfirmAvatarCrop = async (dataUrl: string) => {
+    setUploadingAvatar(true);
+    try {
+      await catadorService.updateMe({ avatarUrl: dataUrl });
+      await qc.invalidateQueries({ queryKey: ['catador', 'me'] });
+      await refreshSession();
+      toast.success('Foto de perfil atualizada.');
+      setPendingAvatarFile(null);
+    } catch (error) {
+      showApiErrorToast(error, 'Não foi possível atualizar sua foto.');
+    } finally {
+      setUploadingAvatar(false);
+    }
+  };
+
+  const handleRemoveAvatar = async () => {
+    setUploadingAvatar(true);
+    try {
+      await catadorService.updateMe({ avatarUrl: null });
+      await qc.invalidateQueries({ queryKey: ['catador', 'me'] });
+      await refreshSession();
+      toast.success('Foto de perfil removida.');
+    } catch (error) {
+      showApiErrorToast(error, 'Não foi possível remover a foto.');
+    } finally {
+      setUploadingAvatar(false);
+    }
+  };
+
   if (meQuery.isLoading) {
-    return (
-      <div className="space-y-4">
-        <Skeleton className="h-10 w-56" />
-        <Skeleton className="h-64 w-full" />
-      </div>
-    );
+    return <ProfilePageSkeleton variant="workspace" />;
   }
 
   if (meQuery.isError) {
@@ -129,16 +175,63 @@ export function CatadorPerfilPage() {
       <div>
         <h1 className="font-display text-2xl font-bold text-forest">Minha conta</h1>
         <p className="mt-1 text-base text-muted">
-          Atualize seus dados cadastrais e telefone obrigatório para aceitar coletas.
+          Atualize sua foto, dados cadastrais, telefone obrigatório e tema de aparência.
         </p>
       </div>
+
+      <section className="flex flex-col items-start justify-between gap-4 rounded-2xl border border-border bg-surface p-6 sm:flex-row sm:items-center">
+        <div className="flex items-center gap-4">
+          <UserAvatar
+            name={meQuery.data?.nomeCompleto}
+            avatarUrl={meQuery.data?.avatarUrl}
+            size="xl"
+          />
+          <div>
+            <h2 className="font-display text-lg font-bold text-forest">
+              {meQuery.data?.nomeCompleto}
+            </h2>
+            <p className="text-sm text-muted">{meQuery.data?.dadosCatador?.email}</p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={handleAvatarSelected}
+          />
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            isLoading={uploadingAvatar}
+            leftIcon={<Camera className="h-4 w-4" />}
+            onClick={() => fileInputRef.current?.click()}
+          >
+            Alterar foto
+          </Button>
+          {meQuery.data?.avatarUrl && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={uploadingAvatar}
+              leftIcon={<Trash2 className="h-4 w-4" />}
+              onClick={() => void handleRemoveAvatar()}
+            >
+              Remover
+            </Button>
+          )}
+        </div>
+      </section>
 
       <div className="grid gap-6 lg:grid-cols-2">
         <form
           onSubmit={accountForm.handleSubmit((values) =>
             updateAccountMutation.mutate({
               nomeCompleto: values.nomeCompleto,
-              nomeUsuario: values.nomeUsuario,
               email: values.email.toLowerCase(),
               senha: values.senha?.trim() ? values.senha : undefined,
             }),
@@ -152,12 +245,6 @@ export function CatadorPerfilPage() {
             label="Nome completo"
             error={accountForm.formState.errors.nomeCompleto?.message}
             {...accountForm.register('nomeCompleto')}
-          />
-
-          <Input
-            label="Nome de usuário"
-            error={accountForm.formState.errors.nomeUsuario?.message}
-            {...accountForm.register('nomeUsuario')}
           />
 
           <Input
@@ -218,6 +305,14 @@ export function CatadorPerfilPage() {
             </Button>
           </form>
 
+          <section className="space-y-3 rounded-2xl border border-border bg-surface p-6">
+            <h2 className="font-display text-lg font-bold text-forest">Aparência</h2>
+            <p className="text-sm text-muted">
+              Por padrão o aplicativo segue o tema do seu sistema operacional.
+            </p>
+            <ThemeToggle variant="segmented" />
+          </section>
+
           <section className="rounded-2xl border border-status-cancel-fg/25 bg-surface p-6">
             <h2 className="font-display text-lg font-bold text-status-cancel-fg">
               Excluir conta
@@ -242,6 +337,17 @@ export function CatadorPerfilPage() {
         confirmLabel="Sim, excluir minha conta"
         isLoading={deleteAccountMutation.isPending}
         onConfirm={() => deleteAccountMutation.mutate()}
+      />
+
+      <AvatarCropDialog
+        open={Boolean(pendingAvatarFile)}
+        file={pendingAvatarFile}
+        isSaving={uploadingAvatar}
+        confirmVariant="teal"
+        onClose={() => {
+          if (!uploadingAvatar) setPendingAvatarFile(null);
+        }}
+        onConfirm={handleConfirmAvatarCrop}
       />
     </div>
   );

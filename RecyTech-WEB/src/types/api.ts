@@ -78,9 +78,9 @@ export type PorteVeiculo = 'pequeno' | 'medio' | 'grande';
 export interface AuthenticatedUser {
   id: number;
   nomeCompleto: string;
-  nomeUsuario: string;
   role: Role;
   email?: string;
+  avatarUrl?: string | null;
   adminNivel?: AdminLevel;
   permissoes?: AdminPermission[];
 }
@@ -100,13 +100,17 @@ export interface EnderecoUsuario {
   cidade: string;
   estado: string;
   cep: string;
+  apelido?: string | null;
+  favorito?: boolean;
+  latitude?: number | null;
+  longitude?: number | null;
   usuario?: Usuario;
 }
 
 export interface Usuario {
   id: number;
   nomeCompleto: string;
-  nomeUsuario: string;
+  avatarUrl?: string | null;
   dadosUsuario?: DadosUsuario;
   enderecos?: EnderecoUsuario[];
   pedidos?: Pedido[];
@@ -129,7 +133,7 @@ export interface VeiculoCatador {
 export interface Catador {
   id: number;
   nomeCompleto: string;
-  nomeUsuario: string;
+  avatarUrl?: string | null;
   dadosCatador?: DadosCatador;
   veiculos?: VeiculoCatador[];
   pedidos?: Pedido[];
@@ -235,8 +239,8 @@ export interface LoginUsuarioResponse {
   usuario: {
     id: number;
     nomeCompleto: string;
-    nomeUsuario: string;
     email: string;
+    avatarUrl?: string | null;
     role: typeof Role.USUARIO;
   };
 }
@@ -246,8 +250,8 @@ export interface LoginCatadorResponse {
   catador: {
     id: number;
     nomeCompleto: string;
-    nomeUsuario: string;
     email: string;
+    avatarUrl?: string | null;
     role: typeof Role.CATADOR;
   };
 }
@@ -267,16 +271,15 @@ export interface LoginAdminResponse {
 
 export interface RegisterPayload {
   nomeCompleto: string;
-  nomeUsuario: string;
   email: string;
   senha: string;
 }
 
 export interface UpdateProfilePayload {
   nomeCompleto?: string;
-  nomeUsuario?: string;
   email?: string;
   senha?: string;
+  avatarUrl?: string | null;
 }
 
 export interface CreateEnderecoPayload {
@@ -287,6 +290,10 @@ export interface CreateEnderecoPayload {
   cidade: string;
   estado: string;
   cep: string;
+  apelido?: string;
+  favorito?: boolean;
+  latitude?: number;
+  longitude?: number;
 }
 
 export type UpdateEnderecoPayload = Partial<CreateEnderecoPayload>;
@@ -319,7 +326,6 @@ export interface CancelarPedidoPayload {
 
 export interface AdminUpdateUserPayload {
   nomeCompleto?: string;
-  nomeUsuario?: string;
   email?: string;
   telefone?: string;
 }

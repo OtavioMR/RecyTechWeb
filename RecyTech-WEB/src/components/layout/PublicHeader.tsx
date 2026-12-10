@@ -1,100 +1,93 @@
 import { Menu, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { BrandMark } from '@/components/shared/BrandMark';
+import { UserAvatar } from '@/components/shared/UserAvatar';
 import { Button } from '@/components/ui/Button';
+import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { useAuth } from '@/features/auth/AuthContext';
 import { Role } from '@/types/api';
 
 /**
- * Cabeçalho público da landing page.
- * Permanece transparente sobre o topo do herói e ganha superfície sólida com divisor
- * de 1px ao rolar a página.
+ * Cabeçalho público da RecyTech.
+ * Mantém fundo sólido/translúcido desde y = 0 para garantir contraste e legibilidade
+ * imediata do botão "Entrar", da logo oficial e do seletor de tema.
  */
 export function PublicHeader() {
   const { user } = useAuth();
-  const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-
-  useEffect(() => {
-    const onScroll = () => {
-      setScrolled(window.scrollY > 16);
-    };
-    onScroll();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
-  }, []);
 
   const workspacePath = user?.role === Role.CATADOR ? '/catador' : '/morador';
 
   return (
-    <header
-      className={[
-        'fixed inset-x-0 top-0 z-40 transition-colors duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]',
-        scrolled || mobileOpen
-          ? 'border-b border-border bg-surface/95 backdrop-blur-md'
-          : 'border-b border-transparent bg-transparent',
-      ].join(' ')}
-    >
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6 lg:px-8">
-        <Link to="/" className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald/40 rounded-lg">
-          <BrandMark />
+    <header className="sticky top-0 z-40 border-b border-border bg-surface/95 backdrop-blur-md">
+      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+        <Link
+          to="/"
+          className="rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald/40"
+        >
+          <BrandMark size="sm" />
         </Link>
 
-        <nav aria-label="Navegação principal" className="hidden items-center gap-8 md:flex">
+        <nav aria-label="Navegação principal" className="hidden items-center gap-7 md:flex">
           <a
             href="#como-funciona"
-            className="text-sm font-medium text-forest/85 transition-colors duration-200 hover:text-forest"
+            className="text-sm font-medium text-muted transition-colors duration-200 hover:text-forest"
           >
             Como funciona
           </a>
           <a
             href="#materiais"
-            className="text-sm font-medium text-forest/85 transition-colors duration-200 hover:text-forest"
+            className="text-sm font-medium text-muted transition-colors duration-200 hover:text-forest"
           >
             Materiais aceitos
           </a>
           <a
             href="#perfis"
-            className="text-sm font-medium text-forest/85 transition-colors duration-200 hover:text-forest"
+            className="text-sm font-medium text-muted transition-colors duration-200 hover:text-forest"
           >
-            Para catadores
+            Para morador e catador
           </a>
         </nav>
 
-        <div className="hidden items-center gap-3 md:flex">
+        <div className="hidden items-center gap-2.5 md:flex">
+          <ThemeToggle variant="compact" />
+
           {user ? (
-            <Link to={workspacePath}>
+            <Link to={workspacePath} className="inline-flex items-center gap-2">
+              <UserAvatar name={user.nomeCompleto} avatarUrl={user.avatarUrl} size="sm" />
               <Button variant="primary" size="sm">
                 Ir para minha área
               </Button>
             </Link>
           ) : (
             <>
-              <Link
-                to="/entrar"
-                className="px-3 py-2 text-sm font-medium text-forest transition-colors duration-200 hover:text-emerald"
-              >
-                Entrar
+              <Link to="/entrar">
+                <Button variant="outline" size="sm">
+                  Entrar
+                </Button>
               </Link>
               <Link to="/cadastro/morador">
                 <Button variant="primary" size="sm">
-                  Solicitar coleta
+                  Criar conta
                 </Button>
               </Link>
             </>
           )}
         </div>
 
-        <button
-          type="button"
-          aria-label={mobileOpen ? 'Fechar menu' : 'Abrir menu'}
-          aria-expanded={mobileOpen}
-          onClick={() => setMobileOpen((prev) => !prev)}
-          className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-forest hover:bg-surface-subtle md:hidden"
-        >
-          {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-        </button>
+        <div className="flex items-center gap-2 md:hidden">
+          <ThemeToggle variant="compact" />
+          <button
+            type="button"
+            aria-label={mobileOpen ? 'Fechar menu' : 'Abrir menu'}
+            aria-expanded={mobileOpen}
+            onClick={() => setMobileOpen((prev) => !prev)}
+            className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-forest hover:bg-surface-subtle"
+          >
+            {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+          </button>
+        </div>
       </div>
 
       {mobileOpen && (
@@ -119,7 +112,7 @@ export function PublicHeader() {
               onClick={() => setMobileOpen(false)}
               className="py-1.5 text-base font-medium text-ink"
             >
-              Para catadores
+              Para morador e catador
             </a>
             <div className="mt-2 flex flex-col gap-2 border-t border-border pt-3">
               {user ? (
@@ -137,7 +130,7 @@ export function PublicHeader() {
                   </Link>
                   <Link to="/cadastro/morador" onClick={() => setMobileOpen(false)}>
                     <Button variant="primary" fullWidth>
-                      Solicitar coleta
+                      Criar conta de morador
                     </Button>
                   </Link>
                 </>

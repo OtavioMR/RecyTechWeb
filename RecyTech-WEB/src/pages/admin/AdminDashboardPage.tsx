@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { ErrorState, Skeleton } from '@/components/ui/FeedbackStates';
+import { ErrorState } from '@/components/ui/FeedbackStates';
+import { AdminDashboardSkeleton } from '@/components/ui/Skeletons';
 import { StatusPill } from '@/components/ui/StatusPill';
 import { adminService } from '@/features/admin/admin.service';
 import { parseApiError } from '@/lib/errors';
@@ -26,18 +27,7 @@ export function AdminDashboardPage() {
   });
 
   if (dashQuery.isLoading) {
-    return (
-      <div className="space-y-6">
-        <Skeleton className="h-10 w-60" />
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Skeleton className="h-24" />
-          <Skeleton className="h-24" />
-          <Skeleton className="h-24" />
-          <Skeleton className="h-24" />
-        </div>
-        <Skeleton className="h-64 w-full" />
-      </div>
-    );
+    return <AdminDashboardSkeleton />;
   }
 
   if (dashQuery.isError || !dashQuery.data) {

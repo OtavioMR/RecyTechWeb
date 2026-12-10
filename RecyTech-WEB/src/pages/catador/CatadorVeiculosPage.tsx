@@ -4,7 +4,8 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/Dialog';
-import { EmptyState, ErrorState, Skeleton } from '@/components/ui/FeedbackStates';
+import { EmptyState, ErrorState } from '@/components/ui/FeedbackStates';
+import { VehicleCardSkeleton } from '@/components/ui/Skeletons';
 import { VehicleFormDialog } from '@/features/catador/VehicleFormDialog';
 import { catadorService } from '@/features/catador/catador.service';
 import { parseApiError, showApiErrorToast } from '@/lib/errors';
@@ -69,10 +70,7 @@ export function CatadorVeiculosPage() {
       </div>
 
       {veiculosQuery.isLoading ? (
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Skeleton className="h-36" />
-          <Skeleton className="h-36" />
-        </div>
+        <VehicleCardSkeleton count={2} />
       ) : veiculosQuery.isError ? (
         <ErrorState
           message={parseApiError(veiculosQuery.error).message}

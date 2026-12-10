@@ -17,27 +17,51 @@ interface MaterialMeta {
 const MATERIAL_PATTERNS: Array<{ match: RegExp; meta: MaterialMeta }> = [
   {
     match: /pl[aá]stico/i,
-    meta: { icon: Package, bgClass: 'bg-[#E6F4F7]', fgClass: 'text-[#0B6578]' },
+    meta: {
+      icon: Package,
+      bgClass: 'bg-[#E6F4F7] dark:bg-[#0B6578]/25',
+      fgClass: 'text-[#0B6578] dark:text-[#5EEAD4]',
+    },
   },
   {
     match: /papel/i,
-    meta: { icon: FileText, bgClass: 'bg-[#F4EFE4]', fgClass: 'text-[#875810]' },
+    meta: {
+      icon: FileText,
+      bgClass: 'bg-[#F4EFE4] dark:bg-[#875810]/25',
+      fgClass: 'text-[#875810] dark:text-[#FBBF24]',
+    },
   },
   {
     match: /vidro/i,
-    meta: { icon: Milk, bgClass: 'bg-[#E4F5EE]', fgClass: 'text-[#086041]' },
+    meta: {
+      icon: Milk,
+      bgClass: 'bg-[#E4F5EE] dark:bg-[#086041]/25',
+      fgClass: 'text-[#086041] dark:text-[#4ADE80]',
+    },
   },
   {
     match: /metal|alum[ií]nio/i,
-    meta: { icon: Wrench, bgClass: 'bg-[#ECEFF2]', fgClass: 'text-[#2D4356]' },
+    meta: {
+      icon: Wrench,
+      bgClass: 'bg-[#ECEFF2] dark:bg-[#2D4356]/35',
+      fgClass: 'text-[#2D4356] dark:text-[#CBD5E1]',
+    },
   },
   {
     match: /eletr[oô]nico|bateria|pilha/i,
-    meta: { icon: Cpu, bgClass: 'bg-[#EEEAF8]', fgClass: 'text-[#4C3585]' },
+    meta: {
+      icon: Cpu,
+      bgClass: 'bg-[#EEEAF8] dark:bg-[#4C3585]/30',
+      fgClass: 'text-[#4C3585] dark:text-[#C4B5FD]',
+    },
   },
   {
     match: /[oó]leo/i,
-    meta: { icon: Droplets, bgClass: 'bg-[#FEF5E4]', fgClass: 'text-[#9A5B00]' },
+    meta: {
+      icon: Droplets,
+      bgClass: 'bg-[#FEF5E4] dark:bg-[#9A5B00]/25',
+      fgClass: 'text-[#9A5B00] dark:text-[#FCD34D]',
+    },
   },
 ];
 

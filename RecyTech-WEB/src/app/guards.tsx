@@ -1,20 +1,8 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
-import { Skeleton } from '@/components/ui/FeedbackStates';
+import { AdminShellSkeleton, WorkspaceShellSkeleton } from '@/components/ui/Skeletons';
 import { useAdminAuth } from '@/features/admin/AdminAuthContext';
 import { useAuth } from '@/features/auth/AuthContext';
 import { Role, type AdminPermission } from '@/types/api';
-
-function FullPageLoader() {
-  return (
-    <div className="flex min-h-dvh items-center justify-center bg-canvas px-4">
-      <div className="w-full max-w-sm space-y-3">
-        <Skeleton className="h-8 w-40" />
-        <Skeleton className="h-24 w-full" />
-        <Skeleton className="h-12 w-full" />
-      </div>
-    </div>
-  );
-}
 
 /**
  * Protege rotas operacionais garantindo que apenas o papel autorizado (`usuario` ou `catador`)
@@ -25,7 +13,7 @@ export function RoleGuard({ allowedRoles }: { allowedRoles: Role[] }) {
   const location = useLocation();
 
   if (isLoading) {
-    return <FullPageLoader />;
+    return <WorkspaceShellSkeleton />;
   }
 
   if (!user) {
@@ -50,7 +38,7 @@ export function AdminGuard() {
   const location = useLocation();
 
   if (isLoading) {
-    return <FullPageLoader />;
+    return <AdminShellSkeleton />;
   }
 
   if (!admin) {

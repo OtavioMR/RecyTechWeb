@@ -8,7 +8,8 @@ import { z } from 'zod';
 import { MaterialIcon } from '@/components/shared/MaterialIcon';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
-import { ErrorState, Skeleton } from '@/components/ui/FeedbackStates';
+import { ErrorState } from '@/components/ui/FeedbackStates';
+import { AdminTableSkeleton } from '@/components/ui/Skeletons';
 import { Input, Textarea } from '@/components/ui/Input';
 import { ActivePill } from '@/components/ui/StatusPill';
 import { useAdminAuth } from '@/features/admin/AdminAuthContext';
@@ -130,7 +131,7 @@ export function AdminTiposLixoPage() {
       </div>
 
       {tiposQuery.isLoading ? (
-        <Skeleton className="h-64 w-full" />
+        <AdminTableSkeleton columns={canManage ? 5 : 4} rows={6} />
       ) : tiposQuery.isError ? (
         <ErrorState
           message={parseApiError(tiposQuery.error).message}

@@ -3,6 +3,7 @@ import { ExternalLink, MapPin, Navigation } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { OrderTimeline } from '@/components/shared/OrderTimeline';
+import { UserAvatar } from '@/components/shared/UserAvatar';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/Dialog';
 import { StatusPill } from '@/components/ui/StatusPill';
@@ -15,13 +16,8 @@ import {
   formatAddressLine,
   formatDateTime,
 } from '@/lib/maps';
-import { QuantidadeItem, StatusPedido, type Pedido } from '@/types/api';
-
-const VOLUME_LABELS: Record<QuantidadeItem, string> = {
-  [QuantidadeItem.POUCO]: 'Pouco',
-  [QuantidadeItem.MEDIO]: 'Médio',
-  [QuantidadeItem.MUITO]: 'Muito',
-};
+import { getVolumeMeta } from '@/lib/volume';
+import { StatusPedido, type Pedido } from '@/types/api';
 
 /**
  * Painel prioritário da coleta em andamento do Catador.
@@ -85,10 +81,17 @@ export function ActivePickupPanel({ pedido }: { pedido: Pedido }) {
             </h2>
             <StatusPill status={pedido.status} />
           </div>
-          <p className="mt-1 text-sm text-muted tabular-nums">
-            Morador: <strong className="text-ink">{pedido.usuario.nomeCompleto}</strong> •{' '}
-            {formatDateTime(pedido.criadoEm)}
-          </p>
+          <div className="mt-1.5 flex items-center gap-2 text-sm text-muted tabular-nums">
+            <UserAvatar
+              name={pedido.usuario.nomeCompleto}
+              avatarUrl={pedido.usuario.avatarUrl}
+              size="sm"
+            />
+            <span>
+              Morador: <strong className="text-ink">{pedido.usuario.nomeCompleto}</strong> •{' '}
+              {formatDateTime(pedido.criadoEm)}
+            </span>
+          </div>
         </div>
 
         <div className="flex flex-wrap gap-2">
@@ -144,7 +147,7 @@ export function ActivePickupPanel({ pedido }: { pedido: Pedido }) {
                 className="inline-flex items-center gap-1 rounded-lg bg-surface-subtle px-2.5 py-1 text-sm text-forest"
               >
                 <span className="font-medium">{item.tipoLixo.nome}</span>
-                <span className="text-muted">({VOLUME_LABELS[item.quantidade]})</span>
+                <span className="text-muted">({getVolumeMeta(item.quantidade).shortLabel})</span>
               </span>
             ))}
           </div>

@@ -13,10 +13,11 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { BrandMark } from '@/components/shared/BrandMark';
 import { Button } from '@/components/ui/Button';
+import { PageContentSkeleton } from '@/components/ui/Skeletons';
 import { useAdminAuth } from '@/features/admin/AdminAuthContext';
 import { adminService } from '@/features/admin/admin.service';
 import { API_BASE_URL } from '@/lib/http';
@@ -118,9 +119,9 @@ export function AdminShell() {
   return (
     <div className="min-h-dvh bg-canvas text-ink lg:flex">
       {/* Sidebar Desktop */}
-      <aside className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:flex lg:w-64 lg:flex-col lg:bg-forest lg:text-white">
+      <aside className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:flex lg:w-64 lg:flex-col lg:bg-brand-deep lg:text-white">
         <div className="flex h-16 items-center border-b border-white/10 px-5">
-          <BrandMark tone="light" subtitle="Administração" />
+          <BrandMark size="sm" tone="light" subtitle="Administração" />
         </div>
 
         <nav aria-label="Menu administrativo" className="flex-1 space-y-1 p-3">
@@ -221,7 +222,7 @@ export function AdminShell() {
         </header>
 
         {mobileOpen && (
-          <div className="border-b border-border bg-forest px-4 py-4 text-white lg:hidden">
+          <div className="border-b border-border bg-brand-deep px-4 py-4 text-white lg:hidden">
             <nav className="flex flex-col gap-1">
               {visibleItems.map((item) => {
                 const Icon = item.icon;
@@ -256,7 +257,9 @@ export function AdminShell() {
 
         <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
           <div className="mx-auto max-w-6xl">
-            <Outlet />
+            <Suspense fallback={<PageContentSkeleton />}>
+              <Outlet />
+            </Suspense>
           </div>
         </main>
       </div>

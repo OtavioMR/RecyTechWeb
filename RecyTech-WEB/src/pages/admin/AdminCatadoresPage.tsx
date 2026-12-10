@@ -5,9 +5,11 @@ import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 import { z } from 'zod';
+import { UserAvatar } from '@/components/shared/UserAvatar';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
-import { ErrorState, Skeleton } from '@/components/ui/FeedbackStates';
+import { ErrorState } from '@/components/ui/FeedbackStates';
+import { AdminTableSkeleton, DetailDialogSkeleton } from '@/components/ui/Skeletons';
 import { Input } from '@/components/ui/Input';
 import { useAdminAuth } from '@/features/admin/AdminAuthContext';
 import { adminService } from '@/features/admin/admin.service';
@@ -17,7 +19,6 @@ import { AdminPermission, type Catador } from '@/types/api';
 
 const editCatadorSchema = z.object({
   nomeCompleto: z.string().trim().min(3, 'Mínimo de 3 caracteres.'),
-  nomeUsuario: z.string().trim().min(3, 'Mínimo de 3 caracteres.'),
   email: z.string().trim().email('E-mail inválido.'),
   telefone: z.string().trim().optional(),
 });
@@ -62,7 +63,6 @@ export function AdminCatadoresPage() {
     if (!editing) return;
     form.reset({
       nomeCompleto: editing.nomeCompleto,
-      nomeUsuario: editing.nomeUsuario,
       email: editing.dadosCatador?.email ?? '',
       telefone: editing.dadosCatador?.telefone ?? '',
     });
@@ -72,7 +72,6 @@ export function AdminCatadoresPage() {
     mutationFn: ({ id, values }: { id: number; values: EditCatadorValues }) =>
       adminService.updateCatador(id, {
         nomeCompleto: values.nomeCompleto,
-        nomeUsuario: values.nomeUsuario,
         email: values.email.toLowerCase(),
         telefone: values.telefone?.trim() || undefined,
       }),
@@ -113,7 +112,7 @@ export function AdminCatadoresPage() {
           <Input
             label="Buscar catador"
             type="search"
-            placeholder="Nome, usuário ou e-mail..."
+            placeholder="Nome ou e-mail..."
             value={busca}
             onChange={(e) => setBusca(e.target.value)}
           />
@@ -121,7 +120,7 @@ export function AdminCatadoresPage() {
       </div>
 
       {catadoresQuery.isLoading ? (
-        <Skeleton className="h-64 w-full" />
+        <AdminTableSkeleton columns={6} rows={6} />
       ) : catadoresQuery.isError ? (
         <ErrorState
           message={parseApiError(catadoresQuery.error).message}
@@ -135,7 +134,6 @@ export function AdminCatadoresPage() {
                 <tr>
                   <th className="px-4 py-3 font-medium">ID</th>
                   <th className="px-4 py-3 font-medium">Nome completo</th>
-                  <th className="px-4 py-3 font-medium">Usuário</th>
                   <th className="px-4 py-3 font-medium">E-mail</th>
                   <th className="px-4 py-3 font-medium">Telefone</th>
                   <th className="px-4 py-3 font-medium">Veículos</th>
@@ -145,7 +143,7 @@ export function AdminCatadoresPage() {
               <tbody className="divide-y divide-border">
                 {(catadoresQuery.data ?? []).length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="px-4 py-10 text-center text-muted">
+                    <td colSpan={6} className="px-4 py-10 text-center text-muted">
                       Nenhum catador encontrado.
                     </td>
                   </tr>
@@ -153,8 +151,12 @@ export function AdminCatadoresPage() {
                   (catadoresQuery.data ?? []).map((c) => (
                     <tr key={c.id} className="hover:bg-surface-subtle/40">
                       <td className="px-4 py-3 font-semibold text-forest tabular-nums">#{c.id}</td>
-                      <td className="px-4 py-3 font-medium text-ink">{c.nomeCompleto}</td>
-                      <td className="px-4 py-3 text-muted">@{c.nomeUsuario}</td>
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-2.5">
+                          <UserAvatar name={c.nomeCompleto} avatarUrl={c.avatarUrl} size="sm" />
+                          <span className="font-medium text-ink">{c.nomeCompleto}</span>
+                        </div>
+                      </td>
                       <td className="px-4 py-3 text-ink">{c.dadosCatador?.email ?? '-'}</td>
                       <td className="px-4 py-3 text-muted tabular-nums">
                         {c.dadosCatador?.telefone || 'Não informado'}
@@ -213,7 +215,7 @@ export function AdminCatadoresPage() {
         maxWidthClass="max-w-xl"
       >
         {detailQuery.isLoading ? (
-          <Skeleton className="h-32 w-full" />
+          <DetailDialogSkeleton />
         ) : detailQuery.isError ? (
           <ErrorState
             message={parseApiError(detailQuery.error).message}
@@ -272,11 +274,6 @@ export function AdminCatadoresPage() {
             label="Nome completo"
             error={form.formState.errors.nomeCompleto?.message}
             {...form.register('nomeCompleto')}
-          />
-          <Input
-            label="Nome de usuário"
-            error={form.formState.errors.nomeUsuario?.message}
-            {...form.register('nomeUsuario')}
           />
           <Input
             label="E-mail"

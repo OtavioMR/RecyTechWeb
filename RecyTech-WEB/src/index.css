@@ -1,39 +1,106 @@
 @import "tailwindcss";
+@import "maplibre-gl/dist/maplibre-gl.css";
+
+@custom-variant dark (&:where(.dark, .dark *));
 
 /**
- * Tokens de design do RecyTech Web ("Eco-Urbano Arquitetônico").
- * Mantém contraste WCAG AA+, disciplina tipográfica (2 famílias + tabular-nums)
- * e transições explícitas respeitando `prefers-reduced-motion`.
+ * Tokens de design do RecyTech Web ("Eco-Urbano Arquitetônico")
+ * com suporte completo a Modo Claro, Modo Escuro e Tema do Sistema.
  */
-@theme {
+:root {
+  --rt-canvas: #f4f7f5;
+  --rt-surface: #ffffff;
+  --rt-surface-subtle: #ebf1ed;
+  --rt-border: #d5e0d9;
+
+  --rt-forest: #093326;
+  --rt-forest-hover: #06251b;
+  --rt-brand-deep: #093326;
+  --rt-emerald: #0b7a53;
+  --rt-emerald-hover: #086041;
+  --rt-teal: #0b6578;
+  --rt-teal-hover: #084f5e;
+
+  --rt-ink: #12201b;
+  --rt-muted: #4a5d55;
+
+  --rt-status-pending-bg: #fef5e4;
+  --rt-status-pending-fg: #9a5b00;
+  --rt-status-active-bg: #e6f4f7;
+  --rt-status-active-fg: #0b6578;
+  --rt-status-progress-bg: #e4f5ee;
+  --rt-status-progress-fg: #086041;
+  --rt-status-done-bg: #e6f6ec;
+  --rt-status-done-fg: #146c43;
+  --rt-status-cancel-bg: #fef0ee;
+  --rt-status-cancel-fg: #b42318;
+
+  --rt-skeleton-base: #e3ebe6;
+  --rt-skeleton-shine: rgba(255, 255, 255, 0.58);
+}
+
+html.dark {
+  --rt-canvas: #050505;
+  --rt-surface: #111111;
+  --rt-surface-subtle: #1a1a1c;
+  --rt-border: #262629;
+
+  --rt-forest: #f5f5f5;
+  --rt-forest-hover: #e5e5e5;
+  --rt-brand-deep: #0b0b0c;
+  --rt-emerald: #10b981;
+  --rt-emerald-hover: #059669;
+  --rt-teal: #22b8cf;
+  --rt-teal-hover: #15aabf;
+
+  --rt-ink: #f0f0f2;
+  --rt-muted: #9ca3af;
+
+  --rt-status-pending-bg: #261d0a;
+  --rt-status-pending-fg: #fbbf24;
+  --rt-status-active-bg: #0c2229;
+  --rt-status-active-fg: #5eead4;
+  --rt-status-progress-bg: #0c2119;
+  --rt-status-progress-fg: #34d399;
+  --rt-status-done-bg: #0c2119;
+  --rt-status-done-fg: #4ade80;
+  --rt-status-cancel-bg: #2a1215;
+  --rt-status-cancel-fg: #f87171;
+
+  --rt-skeleton-base: #1c1c20;
+  --rt-skeleton-shine: rgba(255, 255, 255, 0.08);
+}
+
+@theme inline {
   --font-display: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
   --font-sans: "Inter", system-ui, -apple-system, sans-serif;
 
-  --color-canvas: #f4f7f5;
-  --color-surface: #ffffff;
-  --color-surface-subtle: #ebf1ed;
-  --color-border: #d5e0d9;
+  --color-canvas: var(--rt-canvas);
+  --color-surface: var(--rt-surface);
+  --color-surface-subtle: var(--rt-surface-subtle);
+  --color-border: var(--rt-border);
 
-  --color-forest: #093326;
-  --color-forest-hover: #06251b;
-  --color-emerald: #0b7a53;
-  --color-emerald-hover: #086041;
-  --color-teal: #0b6578;
-  --color-teal-hover: #084f5e;
+  --color-forest: var(--rt-forest);
+  --color-forest-hover: var(--rt-forest-hover);
+  --color-brand-deep: var(--rt-brand-deep);
+  --color-emerald: var(--rt-emerald);
+  --color-emerald-hover: var(--rt-emerald-hover);
+  --color-teal: var(--rt-teal);
+  --color-teal-hover: var(--rt-teal-hover);
 
-  --color-ink: #12201b;
-  --color-muted: #4a5d55;
+  --color-ink: var(--rt-ink);
+  --color-muted: var(--rt-muted);
 
-  --color-status-pending-bg: #fef5e4;
-  --color-status-pending-fg: #9a5b00;
-  --color-status-active-bg: #e6f4f7;
-  --color-status-active-fg: #0b6578;
-  --color-status-progress-bg: #e4f5ee;
-  --color-status-progress-fg: #086041;
-  --color-status-done-bg: #e6f6ec;
-  --color-status-done-fg: #146c43;
-  --color-status-cancel-bg: #fef0ee;
-  --color-status-cancel-fg: #b42318;
+  --color-status-pending-bg: var(--rt-status-pending-bg);
+  --color-status-pending-fg: var(--rt-status-pending-fg);
+  --color-status-active-bg: var(--rt-status-active-bg);
+  --color-status-active-fg: var(--rt-status-active-fg);
+  --color-status-progress-bg: var(--rt-status-progress-bg);
+  --color-status-progress-fg: var(--rt-status-progress-fg);
+  --color-status-done-bg: var(--rt-status-done-bg);
+  --color-status-done-fg: var(--rt-status-done-fg);
+  --color-status-cancel-bg: var(--rt-status-cancel-bg);
+  --color-status-cancel-fg: var(--rt-status-cancel-fg);
 }
 
 @layer base {
@@ -63,9 +130,128 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Ajustes do mapa MapLibre GL para respeitar tema claro/escuro */
+.maplibregl-map {
+  font-family: var(--font-sans);
+  background-color: var(--rt-surface-subtle);
+}
+
+.maplibregl-ctrl-group {
+  background-color: var(--rt-surface) !important;
+  border: 1px solid var(--rt-border) !important;
+  border-radius: 0.75rem !important;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12) !important;
+  overflow: hidden;
+}
+
+.maplibregl-ctrl-group button {
+  background-color: transparent !important;
+  color: var(--rt-ink) !important;
+  border-color: var(--rt-border) !important;
+}
+
+.maplibregl-ctrl-group button:hover {
+  background-color: var(--rt-surface-subtle) !important;
+}
+
+html.dark .maplibregl-ctrl-group button .maplibregl-ctrl-icon {
+  filter: invert(0.92);
+}
+
+.maplibregl-ctrl-attrib {
+  background: rgba(255, 255, 255, 0.82) !important;
+  color: var(--rt-muted) !important;
+  font-size: 10px !important;
+}
+
+.maplibregl-ctrl-attrib a {
+  color: var(--rt-teal) !important;
+}
+
+html.dark .maplibregl-map {
+  background-color: #080808;
+}
+
+html.dark .maplibregl-ctrl-attrib {
+  background: rgba(17, 17, 17, 0.88) !important;
+  color: var(--rt-muted) !important;
+}
+
+.maplibregl-popup-content {
+  background-color: var(--rt-surface) !important;
+  color: var(--rt-ink) !important;
+  border: 1px solid var(--rt-border);
+  border-radius: 0.75rem !important;
+  padding: 0.5rem 0.75rem !important;
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  font-weight: 600;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16) !important;
+}
+
+.maplibregl-popup-tip {
+  border-top-color: var(--rt-surface) !important;
+}
+
+@keyframes rt-pulse-ring {
+  0% {
+    transform: scale(0.8);
+    opacity: 0.75;
+  }
+  70% {
+    transform: scale(2);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(2);
+    opacity: 0;
+  }
+}
+
+.rt-pin-pulse {
+  animation: rt-pulse-ring 2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+@keyframes rt-shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.rt-skeleton {
+  position: relative;
+  overflow: hidden;
+  background-color: var(--rt-skeleton-base);
+}
+
+.rt-skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--rt-skeleton-shine) 50%,
+    transparent 100%
+  );
+  animation: rt-shimmer 1.5s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
+  }
+
+  .rt-pin-pulse {
+    animation: none !important;
+  }
+
+  .rt-skeleton::after {
+    animation: none !important;
+    opacity: 0;
   }
 
   *,

@@ -1,7 +1,14 @@
 import { Loader2 } from 'lucide-react';
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
 
-export type ButtonVariant = 'primary' | 'secondary' | 'teal' | 'outline' | 'ghost' | 'danger';
+export type ButtonVariant =
+  | 'primary'
+  | 'secondary'
+  | 'teal'
+  | 'outline'
+  | 'inverted'
+  | 'ghost'
+  | 'danger';
 export type ButtonSize = 'sm' | 'md' | 'lg';
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -17,10 +24,12 @@ const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary:
     'bg-emerald text-white hover:bg-emerald-hover focus-visible:ring-emerald/40 border border-transparent',
   secondary:
-    'bg-forest text-white hover:bg-forest-hover focus-visible:ring-forest/40 border border-transparent',
+    'bg-brand-deep text-white hover:opacity-95 focus-visible:ring-emerald/40 border border-transparent',
   teal: 'bg-teal text-white hover:bg-teal-hover focus-visible:ring-teal/40 border border-transparent',
   outline:
     'bg-surface text-forest border border-border hover:bg-surface-subtle focus-visible:ring-emerald/30',
+  inverted:
+    'bg-white text-[#093326] hover:bg-[#e8f5ef] focus-visible:ring-white/50 border border-transparent shadow-xs',
   ghost:
     'bg-transparent text-ink hover:bg-surface-subtle focus-visible:ring-emerald/30 border border-transparent',
   danger:
