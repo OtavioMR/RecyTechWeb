@@ -26,6 +26,20 @@ export const catadorService = {
     return data;
   },
 
+  async updateLocalizacao(payload: {
+    latitude: number;
+    longitude: number;
+    fonte?: 'gps' | 'ip';
+  }): Promise<{
+    latitude: number;
+    longitude: number;
+    localizacaoFonte: 'gps' | 'ip';
+    localizacaoAtualizadaEm: string;
+  }> {
+    const { data } = await apiClient.patch('/catadores/me/localizacao', payload);
+    return data;
+  },
+
   async deleteMe(): Promise<void> {
     await apiClient.delete('/catadores/me');
   },

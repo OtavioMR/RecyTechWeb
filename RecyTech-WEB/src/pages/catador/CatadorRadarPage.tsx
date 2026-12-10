@@ -1,5 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertCircle, CheckCircle2, Phone, Radar, Truck } from 'lucide-react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  MapPin,
+  Phone,
+  Radar,
+  Truck,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/Button';
@@ -10,6 +19,7 @@ import { ActivePickupPanel } from '@/features/catador/ActivePickupPanel';
 import { UserAvatar } from '@/components/shared/UserAvatar';
 import { VehicleFormDialog } from '@/features/catador/VehicleFormDialog';
 import { catadorService } from '@/features/catador/catador.service';
+import { useRealtime } from '@/features/realtime/RealtimeContext';
 import { parseApiError, showApiErrorToast } from '@/lib/errors';
 import { formatPhoneInput, formatRelativeWait } from '@/lib/maps';
 import { LIVE_POLLING_MS } from '@/lib/queryClient';
@@ -30,6 +40,7 @@ const ACTIVE_STATUSES = new Set<StatusPedido>([
  */
 export function CatadorRadarPage() {
   const qc = useQueryClient();
+  const { isConnected, locationSource, soundEnabled, toggleSound, retryGps } = useRealtime();
   const [phoneInput, setPhoneInput] = useState('');
   const [vehicleDialogOpen, setVehicleDialogOpen] = useState(false);
 
@@ -41,7 +52,7 @@ export function CatadorRadarPage() {
   const disponiveisQuery = useQuery({
     queryKey: ['catador', 'disponiveis'],
     queryFn: catadorService.listDisponiveis,
-    refetchInterval: LIVE_POLLING_MS,
+    refetchInterval: isConnected ? false : LIVE_POLLING_MS,
     refetchIntervalInBackground: false,
   });
 
@@ -49,6 +60,7 @@ export function CatadorRadarPage() {
     queryKey: ['catador', 'coletas'],
     queryFn: () => catadorService.listMinhasColetas(),
     refetchInterval: (query) => {
+      if (isConnected) return false;
       const hasActive = query.state.data?.some((p) => ACTIVE_STATUSES.has(p.status));
       return hasActive ? LIVE_POLLING_MS : false;
     },
@@ -116,11 +128,77 @@ export function CatadorRadarPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="font-display text-2xl font-bold text-forest">Radar de coletas</h1>
-        <p className="mt-1 text-base text-muted">
-          Pedidos pendentes na plataforma atualizados automaticamente a cada 12 segundos.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="font-display text-2xl font-bold text-forest">Radar de coletas</h1>
+          <p className="mt-1 text-base text-muted">
+            {isConnected
+              ? 'Conectado em tempo real — novas coletas na sua região aparecem instantaneamente.'
+              : 'Sincronização de reserva ativa enquanto reconecta ao servidor em tempo real.'}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <span
+            className={[
+              'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold',
+              isConnected
+                ? 'border-emerald/35 bg-status-progress-bg text-emerald'
+                : 'border-border bg-surface-subtle text-muted',
+            ].join(' ')}
+          >
+            <span
+              className={[
+                'h-2 w-2 rounded-full',
+                isConnected ? 'bg-emerald animate-pulse' : 'bg-muted',
+              ].join(' ')}
+            />
+            {isConnected ? 'Ao vivo' : 'Reconectando'}
+          </span>
+
+          {locationSource === 'gps' ? (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-teal/30 bg-status-active-bg px-3 py-1 text-xs font-semibold text-teal">
+              <MapPin className="h-3.5 w-3.5" />
+              GPS ativo
+            </span>
+          ) : locationSource === 'ip' ? (
+            <button
+              type="button"
+              onClick={retryGps}
+              className="inline-flex items-center gap-1.5 rounded-full border border-status-pending-fg/35 bg-status-pending-bg px-3 py-1 text-xs font-semibold text-status-pending-fg transition hover:opacity-90"
+              title="Clique para tentar ativar a localização precisa por GPS"
+            >
+              <MapPin className="h-3.5 w-3.5" />
+              Localização aproximada (IP) — ativar GPS
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={retryGps}
+              className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-subtle px-3 py-1 text-xs font-semibold text-muted transition hover:text-forest"
+            >
+              <MapPin className="h-3.5 w-3.5" />
+              Ativar localização
+            </button>
+          )}
+
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={toggleSound}
+            leftIcon={
+              soundEnabled ? (
+                <Volume2 className="h-3.5 w-3.5 text-teal" />
+              ) : (
+                <VolumeX className="h-3.5 w-3.5 text-muted" />
+              )
+            }
+            title={soundEnabled ? 'Silenciar alerta sonoro' : 'Ativar alerta sonoro'}
+          >
+            {soundEnabled ? 'Som ativo' : 'Silenciado'}
+          </Button>
+        </div>
       </div>
 
       {/* Checklist de prontidão quando falta telefone ou veículo */}
@@ -251,9 +329,17 @@ export function CatadorRadarPage() {
                 >
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
-                      <h3 className="font-display text-base font-bold text-forest">
-                        {pedido.endereco.bairro}, {pedido.endereco.cidade}/{pedido.endereco.estado}
-                      </h3>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="font-display text-base font-bold text-forest">
+                          {pedido.endereco.bairro}, {pedido.endereco.cidade}/{pedido.endereco.estado}
+                        </h3>
+                        {pedido.distanciaKm != null && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-status-active-bg px-2.5 py-0.5 text-xs font-semibold text-teal tabular-nums">
+                            <MapPin className="h-3 w-3" />
+                            {pedido.distanciaKm.toFixed(1).replace('.', ',')} km de você
+                          </span>
+                        )}
+                      </div>
                       <div className="mt-1 flex items-center gap-2 text-sm text-muted tabular-nums">
                         <UserAvatar
                           name={pedido.usuario.nomeCompleto}
@@ -281,15 +367,22 @@ export function CatadorRadarPage() {
                         variant="teal"
                         size="sm"
                         isLoading={isAcceptingThis}
-                        disabled={!isReady || aceitarMutation.isPending || recusarMutation.isPending}
+                        disabled={
+                          !isReady ||
+                          Boolean(activePickup) ||
+                          aceitarMutation.isPending ||
+                          recusarMutation.isPending
+                        }
                         title={
                           !isReady
                             ? 'Cadastre seu telefone e um veículo acima para aceitar coletas'
-                            : undefined
+                            : activePickup
+                              ? 'Conclua ou finalize sua coleta ativa antes de aceitar outra'
+                              : undefined
                         }
                         onClick={() => aceitarMutation.mutate(pedido.id)}
                       >
-                        Aceitar coleta
+                        {activePickup ? 'Finalize a coleta ativa' : 'Aceitar coleta'}
                       </Button>
                     </div>
                   </div>

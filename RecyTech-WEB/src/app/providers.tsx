@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { ErrorBoundary } from '@/components/shared/ErrorBoundary';
 import { AdminAuthProvider } from '@/features/admin/AdminAuthContext';
 import { AuthProvider } from '@/features/auth/AuthContext';
+import { RealtimeProvider } from '@/features/realtime/RealtimeContext';
 import { ThemeProvider } from '@/features/theme/ThemeContext';
 import { queryClient } from '@/lib/queryClient';
 
@@ -16,9 +17,11 @@ export function AppProviders({ children }: { children: ReactNode }) {
       <ThemeProvider>
         <QueryClientProvider client={queryClient}>
           <AuthProvider>
-            <AdminAuthProvider>
-              {children}
-            </AdminAuthProvider>
+            <RealtimeProvider>
+              <AdminAuthProvider>
+                {children}
+              </AdminAuthProvider>
+            </RealtimeProvider>
           </AuthProvider>
         </QueryClientProvider>
       </ThemeProvider>

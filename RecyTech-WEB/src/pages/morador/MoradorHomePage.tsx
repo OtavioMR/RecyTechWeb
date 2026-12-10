@@ -6,6 +6,7 @@ import { StatusPill } from '@/components/ui/StatusPill';
 import { authService } from '@/features/auth/auth.service';
 import { AddressFormDialog } from '@/features/morador/AddressFormDialog';
 import { moradorService } from '@/features/morador/morador.service';
+import { useRealtime } from '@/features/realtime/RealtimeContext';
 import { StepLocation, type QuickLocationDraft } from '@/features/morador/wizard/StepLocation';
 import { StepMaterials } from '@/features/morador/wizard/StepMaterials';
 import { StepQuantity } from '@/features/morador/wizard/StepQuantity';
@@ -48,6 +49,7 @@ const DEFAULT_MAP_CENTER: [number, number] = [-23.55052, -46.633308];
  */
 export function MoradorHomePage() {
   const qc = useQueryClient();
+  const { isConnected } = useRealtime();
 
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
   const [returningToReview, setReturningToReview] = useState(false);
@@ -91,6 +93,7 @@ export function MoradorHomePage() {
     queryKey: ['morador', 'pedidos'],
     queryFn: () => moradorService.listMeusPedidos(),
     refetchInterval: (query) => {
+      if (isConnected) return false;
       const list = query.state.data;
       const hasActive = list?.some((p) => ACTIVE_STATUSES.has(p.status));
       return hasActive ? LIVE_POLLING_MS : false;

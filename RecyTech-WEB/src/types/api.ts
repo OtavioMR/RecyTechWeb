@@ -134,6 +134,10 @@ export interface Catador {
   id: number;
   nomeCompleto: string;
   avatarUrl?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  localizacaoFonte?: 'gps' | 'ip' | null;
+  localizacaoAtualizadaEm?: string | null;
   dadosCatador?: DadosCatador;
   veiculos?: VeiculoCatador[];
   pedidos?: Pedido[];
@@ -163,6 +167,8 @@ export interface Pedido {
   status: StatusPedido;
   observacao: string | null;
   motivoCancelamento: string | null;
+  raioAtualKm?: number;
+  distanciaKm?: number | null;
   criadoEm: string;
   aceitoEm: string | null;
   concluidoEm: string | null;

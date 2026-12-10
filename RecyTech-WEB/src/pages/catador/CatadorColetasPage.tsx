@@ -7,6 +7,7 @@ import { StatusPill } from '@/components/ui/StatusPill';
 import { UserAvatar } from '@/components/shared/UserAvatar';
 import { ActivePickupPanel } from '@/features/catador/ActivePickupPanel';
 import { catadorService } from '@/features/catador/catador.service';
+import { useRealtime } from '@/features/realtime/RealtimeContext';
 import { parseApiError } from '@/lib/errors';
 import { formatAddressLine, formatDateTime } from '@/lib/maps';
 import { LIVE_POLLING_MS } from '@/lib/queryClient';
@@ -23,10 +24,12 @@ const ACTIVE_STATUSES = new Set<StatusPedido>([
  * Painel de corridas ativas e histórico de coletas do Catador (`/pedidos/meus`).
  */
 export function CatadorColetasPage() {
+  const { isConnected } = useRealtime();
   const coletasQuery = useQuery({
     queryKey: ['catador', 'coletas'],
     queryFn: () => catadorService.listMinhasColetas(),
     refetchInterval: (query) => {
+      if (isConnected) return false;
       const hasActive = query.state.data?.some((p) => ACTIVE_STATUSES.has(p.status));
       return hasActive ? LIVE_POLLING_MS : false;
     },

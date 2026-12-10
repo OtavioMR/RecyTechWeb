@@ -94,32 +94,39 @@ export function ActivePickupPanel({ pedido }: { pedido: Pedido }) {
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-2">
-          <a
-            href={buildGoogleMapsUrl(pedido.endereco)}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Button
-              variant="outline"
-              size="sm"
-              leftIcon={<MapPin className="h-4 w-4 text-teal" />}
-              rightIcon={<ExternalLink className="h-3.5 w-3.5" />}
+        {pedido.status === StatusPedido.A_CAMINHO || pedido.status === StatusPedido.EM_COLETA ? (
+          <div className="flex flex-wrap gap-2">
+            <a
+              href={buildGoogleMapsUrl(pedido.endereco)}
+              target="_blank"
+              rel="noopener noreferrer"
             >
-              Google Maps
-            </Button>
-          </a>
-          <a href={buildWazeUrl(pedido.endereco)} target="_blank" rel="noopener noreferrer">
-            <Button
-              variant="outline"
-              size="sm"
-              leftIcon={<Navigation className="h-4 w-4 text-teal" />}
-              rightIcon={<ExternalLink className="h-3.5 w-3.5" />}
-            >
-              Waze
-            </Button>
-          </a>
-        </div>
+              <Button
+                variant="outline"
+                size="sm"
+                leftIcon={<MapPin className="h-4 w-4 text-teal" />}
+                rightIcon={<ExternalLink className="h-3.5 w-3.5" />}
+              >
+                Google Maps
+              </Button>
+            </a>
+            <a href={buildWazeUrl(pedido.endereco)} target="_blank" rel="noopener noreferrer">
+              <Button
+                variant="outline"
+                size="sm"
+                leftIcon={<Navigation className="h-4 w-4 text-teal" />}
+                rightIcon={<ExternalLink className="h-3.5 w-3.5" />}
+              >
+                Waze
+              </Button>
+            </a>
+          </div>
+        ) : pedido.status === StatusPedido.ACEITO ? (
+          <div className="inline-flex items-center gap-2 rounded-xl border border-border bg-surface-subtle px-3 py-1.5 text-xs font-medium text-muted">
+            <Navigation className="h-3.5 w-3.5 text-teal" />
+            <span>Inicie o deslocamento para liberar a rota no Google Maps ou Waze.</span>
+          </div>
+        ) : null}
       </div>
 
       <div className="mt-5">

@@ -11,6 +11,7 @@ import { PedidoCardSkeleton } from '@/components/ui/Skeletons';
 import { StatusPill } from '@/components/ui/StatusPill';
 import { CancelPedidoDialog } from '@/features/morador/CancelPedidoDialog';
 import { moradorService } from '@/features/morador/morador.service';
+import { useRealtime } from '@/features/realtime/RealtimeContext';
 import { parseApiError } from '@/lib/errors';
 import { formatAddressLine, formatDateTime } from '@/lib/maps';
 import { LIVE_POLLING_MS } from '@/lib/queryClient';
@@ -30,19 +31,26 @@ const ACTIVE_STATUSES = new Set<StatusPedido>([
  */
 export function MoradorColetasPage() {
   const qc = useQueryClient();
+  const { isConnected } = useRealtime();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [detailPedido, setDetailPedido] = useState<Pedido | null>(null);
+  const [detailPedidoId, setDetailPedidoId] = useState<number | null>(null);
   const [cancelTarget, setCancelTarget] = useState<Pedido | null>(null);
 
   const pedidosQuery = useQuery({
     queryKey: ['morador', 'pedidos'],
     queryFn: () => moradorService.listMeusPedidos(),
     refetchInterval: (query) => {
+      if (isConnected) return false;
       const hasActive = query.state.data?.some((p) => ACTIVE_STATUSES.has(p.status));
       return hasActive ? LIVE_POLLING_MS : false;
     },
     refetchIntervalInBackground: false,
   });
+
+  const detailPedido = useMemo(
+    () => (pedidosQuery.data ?? []).find((p) => p.id === detailPedidoId) ?? null,
+    [pedidosQuery.data, detailPedidoId],
+  );
 
   useEffect(() => {
     const detalhesParam = searchParams.get('detalhes');
@@ -50,7 +58,7 @@ export function MoradorColetasPage() {
 
     const found = pedidosQuery.data.find((p) => String(p.id) === detalhesParam);
     if (found) {
-      setDetailPedido(found);
+      setDetailPedidoId(found.id);
     }
     setSearchParams({}, { replace: true });
   }, [searchParams, setSearchParams, pedidosQuery.isSuccess, pedidosQuery.data]);
@@ -58,11 +66,8 @@ export function MoradorColetasPage() {
   const cancelMutation = useMutation({
     mutationFn: ({ id, motivo }: { id: number; motivo?: string }) =>
       moradorService.cancelarPedido(id, { motivoCancelamento: motivo }),
-    onSuccess: (updated) => {
+    onSuccess: () => {
       setCancelTarget(null);
-      if (detailPedido?.id === updated.id) {
-        setDetailPedido(updated);
-      }
       void qc.invalidateQueries({ queryKey: ['morador', 'pedidos'] });
     },
     onError: () => {
@@ -111,7 +116,7 @@ export function MoradorColetasPage() {
               variant="outline"
               size="sm"
               leftIcon={<Eye className="h-4 w-4" />}
-              onClick={() => setDetailPedido(pedido)}
+              onClick={() => setDetailPedidoId(pedido.id)}
             >
               Detalhes
             </Button>
@@ -226,7 +231,7 @@ export function MoradorColetasPage() {
       <Dialog
         open={Boolean(detailPedido)}
         onOpenChange={(open) => {
-          if (!open) setDetailPedido(null);
+          if (!open) setDetailPedidoId(null);
         }}
         title={detailPedido ? `Detalhes da coleta #${detailPedido.id}` : 'Detalhes'}
         maxWidthClass="max-w-xl"
