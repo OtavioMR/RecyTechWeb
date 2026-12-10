@@ -1,73 +1,96 @@
-# React + TypeScript + Vite
+# RecyTech Web (Frontend v2.0)
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Frontend oficial da plataforma **RecyTech**, construído em React 19, TypeScript estrito, Vite 6 e Tailwind CSS v4 sobre os contratos reais da API NestJS (`RecyTechAPIBack`).
 
-Currently, two official plugins are available:
+---
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+## 1. Visão Geral e Arquitetura
 
-## React Compiler
+A aplicação separa de forma estrita três domínios independentes:
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+1. **Área Pública (`/`, `/entrar`, `/cadastro/morador`, `/cadastro/catador`)**:
+   - Landing page institucional com alternância de jornada entre Morador e Catador e listagem dinâmica de materiais aceitos (`GET /tipos-lixo`).
+   - Tela de login com seleção explícita de perfil (`Morador` vs `Catador`).
+   - Cadastro de Morador com login automático e Wizard de 2 passos para Catador (conta + telefone/veículo).
+2. **Área do Morador (`/morador/*`) e Central do Catador (`/catador/*`)**:
+   - Protegidas por `AuthProvider` (`recytech_user_token`) e `RoleGuard`, impedindo acesso cruzado entre perfis.
+   - Morador: solicitação rápida em tela única, acompanhamento ao vivo (polling seguro de 12s), endereços com ViaCEP e perfil sem CPF (LGPD).
+   - Catador: checklist de prontidão (telefone + veículo), radar de coletas disponíveis com tratamento de concorrência (`409 Conflict`), recusa persistida e painel de corrida ativa com links para Google Maps e Waze.
+3. **Portal Administrativo Separado (`/admin/login` e `/admin/*`)**:
+   - Sessão completamente isolada via `AdminAuthProvider` (`recytech_admin_token` + `adminApiClient`), permitindo manter o painel admin aberto sem colidir com sessões de teste de Morador/Catador.
+   - Controle de acesso granular (RBAC) por permissão (`AdminPermissionGuard`) e respeito à hierarquia (`super_admin > admin > operador > visualizador`).
 
-## Expanding the ESLint configuration
+---
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+## 2. Estrutura de Pastas
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+```text
+src/
+├── app/
+│   ├── guards.tsx              # RoleGuard, AdminGuard e AdminPermissionGuard
+│   ├── providers.tsx           # ErrorBoundary, QueryClient, AuthProvider, AdminAuthProvider, Toaster
+│   └── router.tsx              # Mapa completo de rotas públicas, Morador, Catador e Admin
+├── assets/images/              # Imagens editoriais locais da landing page
+├── components/
+│   ├── layout/                 # PublicHeader, WorkspaceShell, AdminShell
+│   ├── shared/                 # BrandMark, MaterialIcon, OrderTimeline, ErrorBoundary
+│   └── ui/                     # Button, Input, Select, Textarea, SegmentedControl, Dialog, StatusPill
+├── features/
+│   ├── admin/                  # AdminAuthContext e admin.service.ts
+│   ├── auth/                   # AuthContext e auth.service.ts
+│   ├── catador/                # catador.service.ts, ActivePickupPanel, VehicleFormDialog
+│   └── morador/                # morador.service.ts, AddressFormDialog, CancelPedidoDialog
+├── lib/
+│   ├── errors.ts               # AppApiError, parseApiError e showApiErrorToast
+│   ├── http.ts                 # Instâncias Axios isoladas (apiClient e adminApiClient)
+│   ├── maps.ts                 # Deep-links Google Maps/Waze e formatadores pt-BR
+│   ├── queryClient.ts          # Configuração TanStack Query e intervalo LIVE_POLLING_MS (12s)
+│   └── viacep.ts               # Autocomplete de endereço por CEP
+├── pages/
+│   ├── public/                 # LandingPage, LoginPage, RegisterMoradorPage, RegisterCatadorPage, NotFoundPage
+│   ├── morador/                # MoradorHomePage, MoradorColetasPage, MoradorEnderecosPage, MoradorPerfilPage
+│   ├── catador/                # CatadorRadarPage, CatadorColetasPage, CatadorVeiculosPage, CatadorPerfilPage
+│   └── admin/                  # AdminLoginPage, AdminDashboardPage, AdminPedidosPage, AdminUsuariosPage,
+│                               # AdminCatadoresPage, AdminTiposLixoPage, AdminTeamPage, AdminProfilePage
+└── types/
+    └── api.ts                  # Enums e interfaces TypeScript espelhando os DTOs do NestJS
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+---
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+## 3. Configuração e Execução Local
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+### Variáveis de Ambiente
+Copie `.env.example` para `.env`:
+
+```env
+VITE_API_URL=http://localhost:3000
 ```
+
+### Scripts Disponíveis
+
+```bash
+# Instalar dependências
+npm install
+
+# Rodar servidor de desenvolvimento (http://localhost:5173)
+npm run dev
+
+# Verificação de tipos + build de produção
+npm run build
+
+# Verificação de lint (ESLint)
+npm run lint
+
+# Pré-visualizar build de produção
+npm run preview
+```
+
+---
+
+## 4. Segurança e Tratamento de Erros
+
+- **Tokens Isolados**: `recytech_user_token` (Morador/Catador) e `recytech_admin_token` (Admin) nunca se misturam. Respostas `401` fora da tela de login disparam `AUTH_EXPIRED_EVENT` no escopo correspondente, limpando cache e sessão automaticamente.
+- **Rate Limiting (`ThrottlerGuard` 60 req/min)**: O polling ao vivo das telas de acompanhamento e radar usa intervalo de `12s` com `refetchIntervalInBackground: false` e `refetchOnWindowFocus: false`.
+- **Concorrência (`409 Conflict`)**: Quando dois catadores tentam aceitar a mesma coleta simultaneamente, o perdedor recebe feedback informativo e a fila é atualizada imediatamente.
+- **Prevenção de Tela Branca**: `ErrorBoundary` global captura falhas de renderização, e todas as queries possuem `ErrorState` com botão de nova tentativa.

@@ -1,0 +1,321 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { AlertCircle, CheckCircle2, Phone, Radar, Truck } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { toast } from 'sonner';
+import { Button } from '@/components/ui/Button';
+import { EmptyState, ErrorState, Skeleton } from '@/components/ui/FeedbackStates';
+import { Input } from '@/components/ui/Input';
+import { ActivePickupPanel } from '@/features/catador/ActivePickupPanel';
+import { VehicleFormDialog } from '@/features/catador/VehicleFormDialog';
+import { catadorService } from '@/features/catador/catador.service';
+import { parseApiError, showApiErrorToast } from '@/lib/errors';
+import { formatPhoneInput, formatRelativeWait } from '@/lib/maps';
+import { LIVE_POLLING_MS } from '@/lib/queryClient';
+import { QuantidadeItem, StatusPedido } from '@/types/api';
+
+const ACTIVE_STATUSES = new Set<StatusPedido>([
+  StatusPedido.ACEITO,
+  StatusPedido.A_CAMINHO,
+  StatusPedido.EM_COLETA,
+]);
+
+const VOLUME_LABELS: Record<QuantidadeItem, string> = {
+  [QuantidadeItem.POUCO]: 'Pouco',
+  [QuantidadeItem.MEDIO]: 'Médio',
+  [QuantidadeItem.MUITO]: 'Muito',
+};
+
+/**
+ * Radar ao vivo do Catador:
+ * - Valida prontidão obrigatória (telefone + ao menos 1 veículo);
+ * - Destaca corrida ativa no topo caso exista;
+ * - Lista pedidos `pendente` com aceite atômico (`409 Conflict` tratado) e recusa persistida.
+ */
+export function CatadorRadarPage() {
+  const qc = useQueryClient();
+  const [phoneInput, setPhoneInput] = useState('');
+  const [vehicleDialogOpen, setVehicleDialogOpen] = useState(false);
+
+  const meQuery = useQuery({
+    queryKey: ['catador', 'me'],
+    queryFn: catadorService.getMe,
+  });
+
+  const disponiveisQuery = useQuery({
+    queryKey: ['catador', 'disponiveis'],
+    queryFn: catadorService.listDisponiveis,
+    refetchInterval: LIVE_POLLING_MS,
+    refetchIntervalInBackground: false,
+  });
+
+  const minhasQuery = useQuery({
+    queryKey: ['catador', 'coletas'],
+    queryFn: () => catadorService.listMinhasColetas(),
+    refetchInterval: (query) => {
+      const hasActive = query.state.data?.some((p) => ACTIVE_STATUSES.has(p.status));
+      return hasActive ? LIVE_POLLING_MS : false;
+    },
+    refetchIntervalInBackground: false,
+  });
+
+  const activePickup = useMemo(
+    () => minhasQuery.data?.find((p) => ACTIVE_STATUSES.has(p.status)) ?? null,
+    [minhasQuery.data],
+  );
+
+  const hasPhone = Boolean(meQuery.data?.dadosCatador?.telefone?.trim());
+  const hasVehicle = (meQuery.data?.veiculos?.length ?? 0) > 0;
+  const isReady = hasPhone && hasVehicle;
+
+  const savePhoneMutation = useMutation({
+    mutationFn: (telefone: string) => catadorService.updateDadosContato({ telefone }),
+    onSuccess: () => {
+      toast.success('Telefone cadastrado.');
+      setPhoneInput('');
+      void qc.invalidateQueries({ queryKey: ['catador', 'me'] });
+    },
+    onError: (err) => {
+      showApiErrorToast(err, 'Não foi possível salvar o telefone.');
+    },
+  });
+
+  const aceitarMutation = useMutation({
+    mutationFn: catadorService.aceitarPedido,
+    onSuccess: (accepted) => {
+      toast.success(`Coleta #${accepted.id} aceita! Siga para o endereço.`);
+      void qc.invalidateQueries({ queryKey: ['catador'] });
+    },
+    onError: (err) => {
+      const parsed = parseApiError(err);
+      if (parsed.status === 409) {
+        toast.info('Outro catador acabou de aceitar esta coleta.');
+        void qc.invalidateQueries({ queryKey: ['catador', 'disponiveis'] });
+        return;
+      }
+      showApiErrorToast(err, 'Não foi possível aceitar esta coleta.');
+    },
+  });
+
+  const recusarMutation = useMutation({
+    mutationFn: catadorService.recusarPedido,
+    onSuccess: () => {
+      toast.info('Pedido ocultado da sua fila.');
+      void qc.invalidateQueries({ queryKey: ['catador', 'disponiveis'] });
+    },
+    onError: (err) => {
+      showApiErrorToast(err, 'Não foi possível recusar o pedido.');
+    },
+  });
+
+  const handleQuickPhoneSave = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = phoneInput.trim();
+    if (trimmed.length < 8) {
+      toast.error('Informe um telefone válido com DDD (mínimo 8 caracteres).');
+      return;
+    }
+    savePhoneMutation.mutate(trimmed);
+  };
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="font-display text-2xl font-bold text-forest">Radar de coletas</h1>
+        <p className="mt-1 text-base text-muted">
+          Pedidos pendentes na plataforma atualizados automaticamente a cada 12 segundos.
+        </p>
+      </div>
+
+      {/* Checklist de prontidão quando falta telefone ou veículo */}
+      {!meQuery.isLoading && meQuery.data && !isReady && (
+        <section className="rounded-2xl border border-status-pending-fg/30 bg-status-pending-bg/60 p-5">
+          <div className="flex items-start gap-3">
+            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-status-pending-fg" />
+            <div className="flex-1">
+              <h2 className="font-display text-base font-bold text-forest">
+                Complete seu perfil para aceitar coletas
+              </h2>
+              <p className="mt-1 text-sm text-ink">
+                Para garantir segurança ao morador, a plataforma exige telefone de contato e pelo
+                menos 1 veículo cadastrado antes do primeiro aceite.
+              </p>
+
+              <div className="mt-4 grid gap-4 md:grid-cols-2">
+                <div className="rounded-xl border border-border bg-surface p-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-2 text-sm font-semibold text-forest">
+                      <Phone className="h-4 w-4 text-teal" />
+                      Telefone de contato
+                    </span>
+                    {hasPhone && <CheckCircle2 className="h-4 w-4 text-emerald" />}
+                  </div>
+
+                  {hasPhone ? (
+                    <p className="mt-2 text-sm text-muted">
+                      Cadastrado: {meQuery.data.dadosCatador?.telefone}
+                    </p>
+                  ) : (
+                    <form onSubmit={handleQuickPhoneSave} className="mt-3 flex flex-col gap-2">
+                      <Input
+                        label="DDD + Número"
+                        type="tel"
+                        placeholder="(11) 99999-8888"
+                        value={phoneInput}
+                        onChange={(e) => setPhoneInput(formatPhoneInput(e.target.value))}
+                      />
+                      <Button
+                        type="submit"
+                        variant="teal"
+                        size="sm"
+                        isLoading={savePhoneMutation.isPending}
+                      >
+                        Salvar telefone
+                      </Button>
+                    </form>
+                  )}
+                </div>
+
+                <div className="rounded-xl border border-border bg-surface p-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-2 text-sm font-semibold text-forest">
+                      <Truck className="h-4 w-4 text-teal" />
+                      Veículo de coleta
+                    </span>
+                    {hasVehicle && <CheckCircle2 className="h-4 w-4 text-emerald" />}
+                  </div>
+
+                  {hasVehicle ? (
+                    <p className="mt-2 text-sm text-muted">
+                      {meQuery.data.veiculos?.length} veículo(s) cadastrado(s).
+                    </p>
+                  ) : (
+                    <div className="mt-3">
+                      <p className="text-sm text-muted">Nenhum veículo registrado ainda.</p>
+                      <Button
+                        type="button"
+                        variant="teal"
+                        size="sm"
+                        className="mt-3"
+                        onClick={() => setVehicleDialogOpen(true)}
+                      >
+                        Cadastrar 1º veículo
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* Coleta em andamento */}
+      {activePickup && <ActivePickupPanel pedido={activePickup} />}
+
+      {/* Feed de coletas disponíveis */}
+      <section className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="font-display text-lg font-bold text-forest">
+            Disponíveis agora ({disponiveisQuery.data?.length ?? 0})
+          </h2>
+        </div>
+
+        {disponiveisQuery.isLoading ? (
+          <div className="space-y-3">
+            <Skeleton className="h-36 w-full" />
+            <Skeleton className="h-36 w-full" />
+          </div>
+        ) : disponiveisQuery.isError ? (
+          <ErrorState
+            message={parseApiError(disponiveisQuery.error).message}
+            onRetry={() => void disponiveisQuery.refetch()}
+          />
+        ) : (disponiveisQuery.data?.length ?? 0) === 0 ? (
+          <EmptyState
+            icon={<Radar className="h-5 w-5" />}
+            title="Nenhuma coleta pendente no momento"
+            description="Assim que um morador solicitar uma nova retirada, ela aparecerá aqui automaticamente."
+          />
+        ) : (
+          <div className="space-y-3">
+            {(disponiveisQuery.data ?? []).map((pedido) => {
+              const isAcceptingThis =
+                aceitarMutation.isPending && aceitarMutation.variables === pedido.id;
+              const isRefusingThis =
+                recusarMutation.isPending && recusarMutation.variables === pedido.id;
+
+              return (
+                <article
+                  key={pedido.id}
+                  className="rounded-2xl border border-border bg-surface p-5"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <h3 className="font-display text-base font-bold text-forest">
+                        {pedido.endereco.bairro}, {pedido.endereco.cidade}/{pedido.endereco.estado}
+                      </h3>
+                      <p className="mt-0.5 text-sm text-muted tabular-nums">
+                        Pedido #{pedido.id} • Solicitante: {pedido.usuario.nomeCompleto} •{' '}
+                        {formatRelativeWait(pedido.criadoEm)}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        isLoading={isRefusingThis}
+                        disabled={aceitarMutation.isPending || recusarMutation.isPending}
+                        onClick={() => recusarMutation.mutate(pedido.id)}
+                      >
+                        Recusar
+                      </Button>
+                      <Button
+                        variant="teal"
+                        size="sm"
+                        isLoading={isAcceptingThis}
+                        disabled={!isReady || aceitarMutation.isPending || recusarMutation.isPending}
+                        title={
+                          !isReady
+                            ? 'Cadastre seu telefone e um veículo acima para aceitar coletas'
+                            : undefined
+                        }
+                        onClick={() => aceitarMutation.mutate(pedido.id)}
+                      >
+                        Aceitar coleta
+                      </Button>
+                    </div>
+                  </div>
+
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {pedido.itens.map((item) => (
+                      <span
+                        key={item.id}
+                        className="inline-flex items-center gap-1 rounded-lg bg-surface-subtle px-2.5 py-1 text-sm text-forest"
+                      >
+                        <span className="font-medium">{item.tipoLixo.nome}</span>
+                        <span className="text-muted">({VOLUME_LABELS[item.quantidade]})</span>
+                      </span>
+                    ))}
+                  </div>
+
+                  {pedido.observacao && (
+                    <p className="mt-3 border-t border-border pt-3 text-sm text-muted">
+                      Observação: {pedido.observacao}
+                    </p>
+                  )}
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      <VehicleFormDialog
+        open={vehicleDialogOpen}
+        onOpenChange={setVehicleDialogOpen}
+        onSuccess={() => void qc.invalidateQueries({ queryKey: ['catador', 'me'] })}
+      />
+    </div>
+  );
+}

@@ -1,90 +1,78 @@
-:root {
-  font-family: system-ui, Avenir, Helvetica, Arial, sans-serif;
-  line-height: 1.5;
-  font-weight: 400;
+@import "tailwindcss";
 
-  color-scheme: light dark;
-  color: rgba(0, 0, 0, 0.87); /* ← MUDEI: cor escura para modo claro */
-  background-color: #f5f5f5; /* ← MUDEI: fundo claro */
+/**
+ * Tokens de design do RecyTech Web ("Eco-Urbano Arquitetônico").
+ * Mantém contraste WCAG AA+, disciplina tipográfica (2 famílias + tabular-nums)
+ * e transições explícitas respeitando `prefers-reduced-motion`.
+ */
+@theme {
+  --font-display: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
 
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-}
+  --color-canvas: #f4f7f5;
+  --color-surface: #ffffff;
+  --color-surface-subtle: #ebf1ed;
+  --color-border: #d5e0d9;
 
-/* RESET COMPLETO - Remove centralização forçada */
-* {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
-}
+  --color-forest: #093326;
+  --color-forest-hover: #06251b;
+  --color-emerald: #0b7a53;
+  --color-emerald-hover: #086041;
+  --color-teal: #0b6578;
+  --color-teal-hover: #084f5e;
 
-html, body, #root {
-  margin: 0 !important;
-  padding: 0 !important;
-  width: 100% !important;
-  height: 100% !important;
-}
+  --color-ink: #12201b;
+  --color-muted: #4a5d55;
 
-body {
-  margin: 0 !important;
-  display: block !important; /* ← MUDEI: block em vez de flex */
-  place-items: normal !important; /* ← MUDEI: remove centralização */
-  min-width: 100% !important; /* ← MUDEI: 100% em vez de 320px */
-  min-height: 100vh !important;
-  background-color: #f5f5f5 !important;
-}
-
-#root {
-  width: 100% !important;
-  height: 100% !important;
-  margin: 0 !important;
-  padding: 0 !important;
+  --color-status-pending-bg: #fef5e4;
+  --color-status-pending-fg: #9a5b00;
+  --color-status-active-bg: #e6f4f7;
+  --color-status-active-fg: #0b6578;
+  --color-status-progress-bg: #e4f5ee;
+  --color-status-progress-fg: #086041;
+  --color-status-done-bg: #e6f6ec;
+  --color-status-done-fg: #146c43;
+  --color-status-cancel-bg: #fef0ee;
+  --color-status-cancel-fg: #b42318;
 }
 
-a {
-  font-weight: 500;
-  color: #646cff;
-  text-decoration: inherit;
-}
-a:hover {
-  color: #535bf2;
-}
-
-h1 {
-  font-size: 3.2em;
-  line-height: 1.1;
-}
-
-button {
-  border-radius: 8px;
-  border: 1px solid transparent;
-  padding: 0.6em 1.2em;
-  font-size: 1em;
-  font-weight: 500;
-  font-family: inherit;
-  background-color: #1a1a1a;
-  cursor: pointer;
-  transition: border-color 0.25s;
-}
-button:hover {
-  border-color: #646cff;
-}
-button:focus,
-button:focus-visible {
-  outline: 4px auto -webkit-focus-ring-color;
-}
-
-@media (prefers-color-scheme: light) {
-  :root {
-    color: #213547;
-    background-color: #ffffff;
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    scroll-behavior: smooth;
   }
-  a:hover {
-    color: #747bff;
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    letter-spacing: -0.025em;
   }
-  button {
-    background-color: #f9f9f9;
+
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  a[href] {
+    cursor: pointer;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }
