@@ -256,7 +256,6 @@ export interface LoginPayload {
 }
 
 export interface LoginUsuarioResponse {
-  access_token: string;
   usuario: {
     id: number;
     nomeCompleto: string;
@@ -267,7 +266,6 @@ export interface LoginUsuarioResponse {
 }
 
 export interface LoginCatadorResponse {
-  access_token: string;
   catador: {
     id: number;
     nomeCompleto: string;
@@ -278,7 +276,6 @@ export interface LoginCatadorResponse {
 }
 
 export interface LoginAdminResponse {
-  access_token: string;
   administrador: {
     id: number;
     nomeCompleto: string;

@@ -1,63 +1,81 @@
 import axios, { type AxiosInstance, type InternalAxiosRequestConfig } from 'axios';
 import { parseApiError } from './errors';
+import { clearSessionHint, hasSessionHint, type AuthScope } from './session';
+
+export type { AuthScope } from './session';
 
 // Fallback para localhost somente em desenvolvimento; o build de produção exige VITE_API_URL (vite.config.ts).
 export const API_BASE_URL =
   (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/+$/, '') ||
   (import.meta.env.DEV ? 'http://localhost:3000' : '');
 
-export const USER_TOKEN_KEY = 'recytech_user_token';
-export const ADMIN_TOKEN_KEY = 'recytech_admin_token';
-
-export type AuthScope = 'user' | 'admin';
-
 /**
- * Evento customizado disparado quando um token ativo é rejeitado com `401`.
+ * Evento customizado disparado quando a sessão não pode mais ser renovada (refresh recusado).
  * Permite que `AuthProvider` e `AdminAuthProvider` limpem suas sessões de forma isolada.
  */
 export const AUTH_EXPIRED_EVENT = 'recytech:auth-expired';
 
-function createScopedHttpClient(tokenStorageKey: string, scope: AuthScope): AxiosInstance {
+/** Endpoints de autenticação: um 401 neles nunca dispara renovação de sessão. */
+const AUTH_ENDPOINT = /\/auth\/(login|refresh|logout)/;
+
+type RetriableConfig = InternalAxiosRequestConfig & { _retried?: boolean };
+
+/**
+ * Cliente HTTP com sessão por cookies HttpOnly (`withCredentials`). O header `X-Auth-Scope`
+ * escolhe o cookie do escopo no servidor e, por ser customizado, força preflight CORS
+ * (camada extra de proteção CSRF). Em 401 tenta uma única renovação (`POST /auth/refresh`,
+ * compartilhada entre requisições concorrentes) e refaz a requisição original.
+ */
+function createScopedHttpClient(scope: AuthScope): AxiosInstance {
   const instance = axios.create({
     baseURL: API_BASE_URL,
     timeout: 15_000,
+    withCredentials: true,
     headers: {
       'Content-Type': 'application/json',
       Accept: 'application/json',
+      'X-Auth-Scope': scope,
     },
   });
 
-  instance.interceptors.request.use((config: InternalAxiosRequestConfig) => {
-    const token = localStorage.getItem(tokenStorageKey);
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
-    }
-    return config;
-  });
+  let refreshInFlight: Promise<boolean> | null = null;
+
+  /** `true` renovou; `false` sessão recusada (401/403); lança em falha transitória (rede/5xx/429). */
+  const refreshSession = (): Promise<boolean> => {
+    refreshInFlight ??= instance
+      .post('/auth/refresh', {}, { _retried: true } as RetriableConfig)
+      .then(() => true)
+      .catch((error) => {
+        const status = error?.response?.status;
+        if (status === 401 || status === 403) return false;
+        throw error;
+      })
+      .finally(() => {
+        refreshInFlight = null;
+      });
+    return refreshInFlight;
+  };
 
   instance.interceptors.response.use(
     (response) => response,
-    (error) => {
-      const requestUrl = String(error?.config?.url ?? '');
+    async (error) => {
+      const config = error?.config as RetriableConfig | undefined;
       const status = error?.response?.status;
-      const isLoginEndpoint = requestUrl.includes('/auth/login') || requestUrl.includes('/auth/catador/login');
+      const requestUrl = String(config?.url ?? '');
 
-      // Nunca redireciona em 401 oriundo da própria tela de login (credenciais inválidas).
-      // Só invalida a sessão se o token enviado na requisição que falhou ainda é o token atual
-      // (evita que uma resposta 401 tardia apague um token recém-obtido em novo login).
-      const sentAuth = String(
-        error?.config?.headers?.Authorization ?? error?.config?.headers?.get?.('Authorization') ?? '',
-      );
-      const sentToken = sentAuth.replace(/^Bearer\s+/i, '');
-      const currentToken = localStorage.getItem(tokenStorageKey);
-
-      if (status === 401 && !isLoginEndpoint && sentToken && sentToken === currentToken) {
-        localStorage.removeItem(tokenStorageKey);
-        window.dispatchEvent(
-          new CustomEvent<{ scope: AuthScope }>(AUTH_EXPIRED_EVENT, {
-            detail: { scope },
-          }),
-        );
+      if (status === 401 && config && !config._retried && !AUTH_ENDPOINT.test(requestUrl) && hasSessionHint(scope)) {
+        config._retried = true;
+        try {
+          if (await refreshSession()) {
+            return await instance.request(config);
+          }
+          // Refresh recusado: a sessão realmente acabou.
+          clearSessionHint(scope);
+          window.dispatchEvent(new CustomEvent<{ scope: AuthScope }>(AUTH_EXPIRED_EVENT, { detail: { scope } }));
+        } catch (retryError) {
+          // Falha transitória na renovação ou na repetição: mantém a sessão e propaga o erro.
+          return Promise.reject(parseApiError(retryError));
+        }
       }
 
       return Promise.reject(parseApiError(error));
@@ -67,14 +85,8 @@ function createScopedHttpClient(tokenStorageKey: string, scope: AuthScope): Axio
   return instance;
 }
 
-/**
- * Cliente HTTP exclusivo para Moradores (`usuario`) e Catadores (`catador`).
- * Usa chave de armazenamento isolada (`recytech_user_token`).
- */
-export const apiClient = createScopedHttpClient(USER_TOKEN_KEY, 'user');
+/** Cliente exclusivo para Moradores e Catadores (cookies `recytech_*`). */
+export const apiClient = createScopedHttpClient('user');
 
-/**
- * Cliente HTTP exclusivo para o Painel Administrativo (`admin` / `super_admin`).
- * Mantém sessão completamente separada de Moradores e Catadores (`recytech_admin_token`).
- */
-export const adminApiClient = createScopedHttpClient(ADMIN_TOKEN_KEY, 'admin');
+/** Cliente exclusivo para o Painel Administrativo (cookies `recytech_adm_*`), sessão totalmente separada. */
+export const adminApiClient = createScopedHttpClient('admin');

@@ -9,7 +9,8 @@ import {
 } from 'react';
 import { authService } from '@/features/auth/auth.service';
 import { parseApiError } from '@/lib/errors';
-import { ADMIN_TOKEN_KEY, AUTH_EXPIRED_EVENT, type AuthScope } from '@/lib/http';
+import { AUTH_EXPIRED_EVENT, type AuthScope } from '@/lib/http';
+import { clearSessionHint, hasSessionHint, sessionHintKey, setSessionHint } from '@/lib/session';
 import { queryClient } from '@/lib/queryClient';
 import {
   ADMIN_LEVEL_RANK,
@@ -31,7 +32,7 @@ interface AdminAuthContextValue {
   loginAdmin: (payload: LoginPayload) => Promise<AuthenticatedUser>;
   logout: () => void;
   refreshAdmin: () => Promise<void>;
-  /** Verdadeiro quando há token salvo mas não foi possível validar a sessão (rede/429/5xx). */
+  /** Verdadeiro quando há sessão local mas não foi possível validar a sessão (rede/429/5xx). */
   sessionError: boolean;
 }
 
@@ -40,7 +41,7 @@ const AdminAuthContext = createContext<AdminAuthContextValue | null>(null);
 /**
  * Provedor de sessão exclusivo do Portal Administrativo (`/admin/*`).
  *
- * Opera com token isolado (`recytech_admin_token`) e expõe verificadores de
+ * Opera com sessão isolada por cookies HttpOnly do escopo `admin` e expõe verificadores de
  * permissão granular e hierarquia (`super_admin` > `admin` > `operador` > `visualizador`).
  */
 export function AdminAuthProvider({ children }: { children: ReactNode }) {
@@ -49,7 +50,7 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
   const [sessionError, setSessionError] = useState(false);
 
   const clearAdminSession = useCallback(() => {
-    localStorage.removeItem(ADMIN_TOKEN_KEY);
+    clearSessionHint('admin');
     setAdmin(null);
     setSessionError(false);
     queryClient.removeQueries({ predicate: (q) => q.queryKey[0] === 'admin' });
@@ -57,8 +58,7 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
 
   const refreshAdminInternal = useCallback(
     async (signal?: AbortSignal) => {
-      const token = localStorage.getItem(ADMIN_TOKEN_KEY);
-      if (!token) {
+      if (!hasSessionHint('admin')) {
         setAdmin(null);
         setSessionError(false);
         setIsLoading(false);
@@ -82,17 +82,17 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
             // Aborto (reload rápido / desmontagem): não decide nada sobre a sessão.
             if (signal?.aborted) return;
 
-            // Só encerra a sessão com 401/403 confirmado para o mesmo token enviado.
+            // Só encerra a sessão com 401/403 confirmado (após tentativa de renovação).
             const parsed = parseApiError(err);
             if (parsed.status === 401 || parsed.status === 403) {
-              if (localStorage.getItem(ADMIN_TOKEN_KEY) === token) {
+              if (hasSessionHint('admin')) {
                 setSessionError(false);
                 clearAdminSession();
               }
               return;
             }
 
-            // Erro transitório (429/5xx/rede/timeout): retenta com backoff mantendo o token.
+            // Erro transitório (429/5xx/rede/timeout): retenta com backoff mantendo a sessão.
             if (attempt >= BACKOFF_MS.length) {
               setSessionError(true);
               return;
@@ -109,7 +109,7 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
   );
 
   const refreshAdmin = useCallback(async () => {
-    if (localStorage.getItem(ADMIN_TOKEN_KEY)) {
+    if (hasSessionHint('admin')) {
       setSessionError(false);
       setIsLoading(true);
     }
@@ -125,8 +125,8 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
   // Sincroniza login/logout do painel entre abas (REC-24).
   useEffect(() => {
     const handleStorage = (event: StorageEvent) => {
-      if (event.key !== null && event.key !== ADMIN_TOKEN_KEY) return;
-      if (!localStorage.getItem(ADMIN_TOKEN_KEY)) {
+      if (event.key !== null && event.key !== sessionHintKey('admin')) return;
+      if (!hasSessionHint('admin')) {
         setAdmin(null);
         setSessionError(false);
         setIsLoading(false);
@@ -154,7 +154,7 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
 
   const loginAdmin = useCallback(async (payload: LoginPayload) => {
     const res = await authService.loginAdmin(payload);
-    localStorage.setItem(ADMIN_TOKEN_KEY, res.access_token);
+    setSessionHint('admin');
     const authenticated: AuthenticatedUser = {
       id: res.administrador.id,
       nomeCompleto: res.administrador.nomeCompleto,
@@ -195,10 +195,9 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
   );
 
   const logout = useCallback(() => {
-    const token = localStorage.getItem(ADMIN_TOKEN_KEY);
     clearAdminSession();
-    // Revoga o token no servidor (REC-08), sem bloquear a UI.
-    if (token) void authService.logout(token, 'admin');
+    // Revoga a sessão no servidor (REC-08) e limpa os cookies, sem bloquear a UI.
+    void authService.logout('admin');
   }, [clearAdminSession]);
 
   const value = useMemo<AdminAuthContextValue>(

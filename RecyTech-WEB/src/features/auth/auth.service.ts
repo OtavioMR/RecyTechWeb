@@ -50,15 +50,15 @@ export const authService = {
   },
 
   /**
-   * Revoga o token no servidor (`POST /auth/logout`). Fire-and-forget: o token é passado
-   * explicitamente porque a sessão local já foi limpa quando esta chamada é feita.
+   * Encerra a sessão no servidor (`POST /auth/logout`): revoga a sessão e limpa os cookies.
+   * Fire-and-forget: a sessão local já foi limpa quando esta chamada é feita.
    */
-  async logout(token: string, scope: 'user' | 'admin'): Promise<void> {
+  async logout(scope: 'user' | 'admin'): Promise<void> {
     const client = scope === 'admin' ? adminApiClient : apiClient;
     try {
-      await client.post('/auth/logout', null, { headers: { Authorization: `Bearer ${token}` } });
+      await client.post('/auth/logout', {});
     } catch {
-      // Falha de rede/401 (token já expirado ou revogado): a sessão local já foi encerrada.
+      // Falha de rede/401 (sessão já expirada ou revogada): a sessão local já foi encerrada.
     }
   },
 

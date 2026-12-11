@@ -8,7 +8,8 @@ import {
   type ReactNode,
 } from 'react';
 import { parseApiError } from '@/lib/errors';
-import { AUTH_EXPIRED_EVENT, USER_TOKEN_KEY, type AuthScope } from '@/lib/http';
+import { AUTH_EXPIRED_EVENT, type AuthScope } from '@/lib/http';
+import { clearSessionHint, hasSessionHint, sessionHintKey, setSessionHint } from '@/lib/session';
 import { queryClient } from '@/lib/queryClient';
 import { Role, type AuthenticatedUser, type LoginPayload } from '@/types/api';
 import { authService } from './auth.service';
@@ -21,7 +22,7 @@ interface AuthContextValue {
   loginCatador: (payload: LoginPayload) => Promise<AuthenticatedUser>;
   logout: () => void;
   refreshSession: () => Promise<void>;
-  /** Verdadeiro quando há token salvo mas não foi possível validar a sessão (rede/429/5xx). */
+  /** Verdadeiro quando há sessão local mas não foi possível validar a sessão (rede/429/5xx). */
   sessionError: boolean;
 }
 
@@ -30,7 +31,7 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 /**
  * Provedor de sessão para Moradores (`usuario`) e Catadores (`catador`).
  *
- * Isola o token em `recytech_user_token` e rejeita tokens administrativos,
+ * Sessão por cookies HttpOnly (sem token acessível ao JavaScript); rejeita contas administrativas,
  * garantindo separação estrita entre a operação de campo e o painel de governança.
  */
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -39,7 +40,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [sessionError, setSessionError] = useState(false);
 
   const clearSession = useCallback(() => {
-    localStorage.removeItem(USER_TOKEN_KEY);
+    clearSessionHint('user');
     setUser(null);
     setSessionError(false);
     queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== 'admin' });
@@ -47,8 +48,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const refreshSessionInternal = useCallback(
     async (signal?: AbortSignal) => {
-      const token = localStorage.getItem(USER_TOKEN_KEY);
-      if (!token) {
+      if (!hasSessionHint('user')) {
         setUser(null);
         setSessionError(false);
         setIsLoading(false);
@@ -72,17 +72,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             // Aborto (reload rápido / desmontagem): não decide nada sobre a sessão.
             if (signal?.aborted) return;
 
-            // Só encerra a sessão com 401/403 confirmado para o mesmo token enviado.
+            // Só encerra a sessão com 401/403 confirmado (após tentativa de renovação).
             const parsed = parseApiError(err);
             if (parsed.status === 401 || parsed.status === 403) {
-              if (localStorage.getItem(USER_TOKEN_KEY) === token) {
+              if (hasSessionHint('user')) {
                 setSessionError(false);
                 clearSession();
               }
               return;
             }
 
-            // Erro transitório (429/5xx/rede/timeout): retenta com backoff mantendo o token.
+            // Erro transitório (429/5xx/rede/timeout): retenta com backoff mantendo a sessão.
             if (attempt >= BACKOFF_MS.length) {
               setSessionError(true);
               return;
@@ -99,7 +99,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const refreshSession = useCallback(async () => {
-    if (localStorage.getItem(USER_TOKEN_KEY)) {
+    if (hasSessionHint('user')) {
       setSessionError(false);
       setIsLoading(true);
     }
@@ -115,8 +115,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Sincroniza login/logout entre abas (REC-24).
   useEffect(() => {
     const handleStorage = (event: StorageEvent) => {
-      if (event.key !== null && event.key !== USER_TOKEN_KEY) return;
-      if (!localStorage.getItem(USER_TOKEN_KEY)) {
+      if (event.key !== null && event.key !== sessionHintKey('user')) return;
+      if (!hasSessionHint('user')) {
         setUser(null);
         setSessionError(false);
         setIsLoading(false);
@@ -144,7 +144,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const loginUsuario = useCallback(async (payload: LoginPayload) => {
     const res = await authService.loginUsuario(payload);
-    localStorage.setItem(USER_TOKEN_KEY, res.access_token);
+    setSessionHint('user');
     const authenticated: AuthenticatedUser = {
       id: res.usuario.id,
       nomeCompleto: res.usuario.nomeCompleto,
@@ -158,7 +158,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const loginCatador = useCallback(async (payload: LoginPayload) => {
     const res = await authService.loginCatador(payload);
-    localStorage.setItem(USER_TOKEN_KEY, res.access_token);
+    setSessionHint('user');
     const authenticated: AuthenticatedUser = {
       id: res.catador.id,
       nomeCompleto: res.catador.nomeCompleto,
@@ -171,10 +171,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const logout = useCallback(() => {
-    const token = localStorage.getItem(USER_TOKEN_KEY);
     clearSession();
-    // Revoga o token no servidor (REC-08), sem bloquear a UI.
-    if (token) void authService.logout(token, 'user');
+    // Revoga a sessão no servidor (REC-08) e limpa os cookies, sem bloquear a UI.
+    void authService.logout('user');
   }, [clearSession]);
 
   const value = useMemo<AuthContextValue>(

@@ -15,7 +15,8 @@ import { useAuth } from '@/features/auth/AuthContext';
 import { authService } from '@/features/auth/auth.service';
 import { catadorService } from '@/features/catador/catador.service';
 import { distanceInMeters, getIpLocation } from '@/lib/geocoding';
-import { API_BASE_URL, USER_TOKEN_KEY } from '@/lib/http';
+import { API_BASE_URL } from '@/lib/http';
+import { hasSessionHint, sessionHintKey } from '@/lib/session';
 import { isRadarSoundEnabled, playNewPickupChime, setRadarSoundEnabled } from '@/lib/sound';
 import { Role, StatusPedido, type Pedido } from '@/types/api';
 
@@ -178,14 +179,14 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
       return;
     }
 
-    const token = localStorage.getItem(USER_TOKEN_KEY);
-    if (!token) {
+    if (!hasSessionHint('user')) {
       return;
     }
 
     const socket = io(`${API_BASE_URL}/coletas`, {
-      // Função: reavaliada a cada (re)conexão, usando sempre o token atual do storage.
-      auth: (cb) => cb({ token: localStorage.getItem(USER_TOKEN_KEY) }),
+      // Autenticação pelo cookie HttpOnly da sessão (nenhum token passa pelo JavaScript).
+      // O servidor valida Origin + sessão a cada (re)conexão.
+      withCredentials: true,
       transports: ['websocket', 'polling'],
       reconnection: true,
       reconnectionDelay: 1500,
@@ -208,12 +209,12 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
       try {
         await authService.getMe();
         if (disposed || socket.connected) return;
-        if (localStorage.getItem(USER_TOKEN_KEY)) {
+        if (hasSessionHint('user')) {
           socket.connect();
         }
       } catch {
         // 401/403 já tratados pelo interceptor; em falha de rede/5xx tenta de novo com backoff.
-        if (!disposed && localStorage.getItem(USER_TOKEN_KEY) && retryAttempts < 8) {
+        if (!disposed && hasSessionHint('user') && retryAttempts < 8) {
           retryAttempts += 1;
           const delay = Math.min(30_000, 2_000 * 2 ** retryAttempts);
           retryTimer = window.setTimeout(() => {
@@ -270,10 +271,10 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
       }
     });
 
-    // Outra aba trocou o token: reconecta o socket com as novas credenciais (REC-24).
+    // Outra aba trocou a sessão: reconecta o socket com os novos cookies (REC-24).
     const handleStorage = (event: StorageEvent) => {
-      if (event.key !== null && event.key !== USER_TOKEN_KEY) return;
-      if (!localStorage.getItem(USER_TOKEN_KEY)) return; // logout: o AuthProvider derruba a sessão
+      if (event.key !== null && event.key !== sessionHintKey('user')) return;
+      if (!hasSessionHint('user')) return; // logout: o AuthProvider derruba a sessão
       socket.disconnect();
       socket.connect();
     };
