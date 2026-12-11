@@ -2,23 +2,25 @@
  * Fonte única dos headers de segurança e da CSP do frontend (independente de provedor de hospedagem).
  *
  * - `vite preview` e `vite dev` aplicam os headers via `server.headers`/`preview.headers`.
- * - O build injeta a CSP como `<meta http-equiv>` no `index.html`, então a política acompanha o
- *   artefato estático em qualquer servidor. Diretivas que só valem como header HTTP
- *   (`frame-ancestors`) e os demais headers precisam ser replicados pelo servidor que servir o `dist/`
- *   (use `buildSecurityHeaders()` como referência).
+ * - O build injeta a CSP como `<meta http-equiv>` no `index.html` (defesa em profundidade: acompanha o
+ *   artefato estático em qualquer servidor). A meta tag é só PARCIAL: o navegador ignora nela
+ *   `frame-ancestors`, `report-uri`/`report-to` e `sandbox`, e ela não cobre respostas que não sejam o HTML
+ *   (nem o próprio documento antes de a tag ser lida). Portanto o servidor que servir o `dist/` DEVE enviar
+ *   TODOS os headers de `buildSecurityHeaders()` como headers HTTP — inclusive a CSP completa
+ *   (`buildHeaderCsp`) — em todas as respostas (HTML, assets e o fallback de SPA).
+ *   Veja `SECURITY-HEADERS.md` e `npm run headers:print -- <URL_DA_API>`.
  */
 
-/** Hosts externos de dados usados pelo app (geocodificação, CEP e mapas). */
+/**
+ * Hosts externos de dados usados pelo navegador. Desde a REC-27 a geocodificação e a consulta de CEP
+ * passam pelo backend (mesma origem da API, já no `connect-src`); aqui restam só os provedores de MAPA
+ * (estilos, glyphs, sprites e tiles do MapLibre). NÃO reintroduza provedores de geocodificação.
+ */
 const EXTERNAL_CONNECT = [
-  'https://viacep.com.br',
   'https://tile.openstreetmap.org',
   'https://basemaps.cartocdn.com',
   'https://*.cartocdn.com',
   'https://tiles.openfreemap.org',
-  'https://nominatim.openstreetmap.org',
-  'https://photon.komoot.io',
-  'https://ipwho.is',
-  'https://get.geojs.io',
 ];
 
 const EXTERNAL_IMG = ['https://*.openstreetmap.org', 'https://*.cartocdn.com', 'https://tiles.openfreemap.org'];

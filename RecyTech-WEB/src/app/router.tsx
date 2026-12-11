@@ -6,6 +6,7 @@ import { WorkspaceShellSkeleton } from '@/components/ui/Skeletons';
 import { LandingPage } from '@/pages/public/LandingPage';
 import { LoginPage } from '@/pages/public/LoginPage';
 import { NotFoundPage } from '@/pages/public/NotFoundPage';
+import { PrivacyPolicyPage } from '@/pages/public/PrivacyPolicyPage';
 import { RegisterCatadorPage } from '@/pages/public/RegisterCatadorPage';
 import { RegisterMoradorPage } from '@/pages/public/RegisterMoradorPage';
 import { AdminAuthProvider } from '@/features/admin/AdminAuthContext';
@@ -105,6 +106,7 @@ export function AppRouter() {
           {/* Rotas Públicas */}
           <Route path="/" element={<LandingPage />} />
           <Route path="/entrar" element={<LoginPage />} />
+          <Route path="/privacidade" element={<PrivacyPolicyPage />} />
           <Route path="/cadastro" element={<Navigate to="/cadastro/morador" replace />} />
           <Route path="/cadastro/morador" element={<RegisterMoradorPage />} />
           <Route path="/cadastro/catador" element={<RegisterCatadorPage />} />

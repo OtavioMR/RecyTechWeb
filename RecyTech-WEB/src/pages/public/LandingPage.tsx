@@ -366,6 +366,9 @@ export function LandingPage() {
             <Link to="/entrar?perfil=catador" className="hover:text-forest">
               Entrar como catador
             </Link>
+            <Link to="/privacidade" className="hover:text-forest">
+              Política de Privacidade
+            </Link>
             <Link to="/admin/login" className="hover:text-forest">
               Painel administrativo
             </Link>

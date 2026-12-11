@@ -146,6 +146,14 @@ export function RegisterMoradorPage() {
           </Button>
         </form>
 
+        <p className="mt-4 text-xs text-muted">
+          Saiba como tratamos seus dados na{' '}
+          <Link to="/privacidade" className="underline underline-offset-2 hover:text-forest">
+            Política de Privacidade
+          </Link>
+          .
+        </p>
+
         <div className="mt-6 border-t border-border pt-5 text-sm text-muted">
           Quer trabalhar realizando coletas?{' '}
           <Link

@@ -1,3 +1,4 @@
+import { apiClient } from '@/lib/http';
 import { fetchAddressByCep, fetchAddressByStreet } from '@/lib/viacep';
 
 export interface Coordinates {
@@ -21,50 +22,6 @@ export interface ReverseGeocodedAddress {
   estado: string;
   latitude: number;
   longitude: number;
-}
-
-const STATE_UF_MAP: Record<string, string> = {
-  acre: 'AC',
-  alagoas: 'AL',
-  amapa: 'AP',
-  amazonas: 'AM',
-  bahia: 'BA',
-  ceara: 'CE',
-  'distrito federal': 'DF',
-  'espirito santo': 'ES',
-  goias: 'GO',
-  maranhao: 'MA',
-  'mato grosso': 'MT',
-  'mato grosso do sul': 'MS',
-  'minas gerais': 'MG',
-  para: 'PA',
-  paraiba: 'PB',
-  parana: 'PR',
-  pernambuco: 'PE',
-  piaui: 'PI',
-  'rio de janeiro': 'RJ',
-  'rio grande do norte': 'RN',
-  'rio grande do sul': 'RS',
-  rondonia: 'RO',
-  roraima: 'RR',
-  'santa catarina': 'SC',
-  'sao paulo': 'SP',
-  sergipe: 'SE',
-  tocantins: 'TO',
-};
-
-function normalizeUf(stateName?: string, isoCode?: string): string {
-  if (isoCode && /^BR-[A-Z]{2}$/i.test(isoCode)) {
-    return isoCode.slice(3).toUpperCase();
-  }
-  if (!stateName) return '';
-  const trimmed = stateName.trim();
-  if (trimmed.length === 2) return trimmed.toUpperCase();
-  const normalized = trimmed
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase();
-  return STATE_UF_MAP[normalized] ?? '';
 }
 
 export type GeolocationErrorCode =
@@ -171,67 +128,18 @@ export async function getBrowserLocation(): Promise<Coordinates> {
 
 /**
  * Obtém localização aproximada via IP/rede quando o GPS do sistema está bloqueado ou indisponível.
+ * REC-27: a consulta passa pelo backend (o navegador não contata provedores de IP de terceiros).
  */
 export async function getIpLocation(): Promise<LocationResult> {
   try {
-    const res = await fetch('https://ipwho.is/', {
-      signal: AbortSignal.timeout(5_000),
-    });
-    if (res.ok) {
-      const data = (await res.json()) as {
-        success?: boolean;
-        latitude?: number;
-        longitude?: number;
-        city?: string;
-        region?: string;
-      };
-      if (
-        data.success &&
-        typeof data.latitude === 'number' &&
-        typeof data.longitude === 'number' &&
-        Number.isFinite(data.latitude) &&
-        Number.isFinite(data.longitude)
-      ) {
-        return {
-          lat: data.latitude,
-          lng: data.longitude,
-          source: 'ip',
-          city: data.city,
-          region: data.region,
-        };
-      }
+    const { data } = await apiClient.get<{ location: LocationResult | null }>('/geocoding/ip');
+    const loc = data?.location;
+    if (loc && Number.isFinite(loc.lat) && Number.isFinite(loc.lng)) {
+      return { lat: loc.lat, lng: loc.lng, source: 'ip', city: loc.city, region: loc.region };
     }
   } catch {
-    // tenta próximo provedor
+    // indisponível: segue para o erro abaixo
   }
-
-  try {
-    const res = await fetch('https://get.geojs.io/v1/ip/geo.json', {
-      signal: AbortSignal.timeout(5_000),
-    });
-    if (res.ok) {
-      const data = (await res.json()) as {
-        latitude?: string | number;
-        longitude?: string | number;
-        city?: string;
-        region?: string;
-      };
-      const lat = Number(data.latitude);
-      const lng = Number(data.longitude);
-      if (Number.isFinite(lat) && Number.isFinite(lng)) {
-        return {
-          lat,
-          lng,
-          source: 'ip',
-          city: data.city,
-          region: data.region,
-        };
-      }
-    }
-  } catch {
-    // falha no provedor secundário
-  }
-
   throw new Error('Não foi possível obter sua localização pelo GPS nem pela rede.');
 }
 
@@ -374,74 +282,25 @@ export function distanceInMeters(a: Coordinates, b: Coordinates): number {
 }
 
 /**
- * Converte coordenadas geográficas em endereço preenchido via Nominatim (OpenStreetMap).
+ * Converte coordenadas geográficas em endereço preenchido (REC-27: via backend, que consulta o OSM).
  */
 export async function reverseGeocode(lat: number, lng: number): Promise<ReverseGeocodedAddress> {
-  const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(
-    lat,
-  )}&lon=${encodeURIComponent(lng)}&addressdetails=1&accept-language=pt-BR`;
-
-  const response = await fetch(url, { signal: AbortSignal.timeout(6_000) });
-  if (!response.ok) {
+  try {
+    const { data } = await apiClient.get<ReverseGeocodedAddress>('/geocoding/reverse', {
+      params: { lat, lng },
+    });
+    return data;
+  } catch {
     throw new Error('Não foi possível identificar o endereço desta localização.');
   }
-
-  const data = (await response.json()) as {
-    address?: Record<string, string>;
-  };
-  const addr = data.address ?? {};
-
-  const rawCep = (addr.postcode ?? '').replace(/\D/g, '');
-  const cep = rawCep.length === 8 ? `${rawCep.slice(0, 5)}-${rawCep.slice(5)}` : '';
-
-  return {
-    cep,
-    logradouro: addr.road || addr.pedestrian || addr.residential || addr.footway || addr.path || '',
-    numero: addr.house_number || '',
-    bairro: addr.suburb || addr.neighbourhood || addr.quarter || addr.city_district || '',
-    cidade: addr.city || addr.town || addr.village || addr.municipality || '',
-    estado: normalizeUf(addr.state, addr['ISO3166-2-lvl4']),
-    latitude: lat,
-    longitude: lng,
-  };
 }
 
+/** Cache só em memória da aba (some ao recarregar); nada é gravado em storage. */
 const geocodeCache = new Map<string, Coordinates | null>();
 
-async function queryNominatim(url: string): Promise<Coordinates | null> {
-  try {
-    const response = await fetch(url, { signal: AbortSignal.timeout(5_000) });
-    if (!response.ok) return null;
-    const list = (await response.json()) as Array<{ lat: string; lon: string }>;
-    if (!list.length) return null;
-    const lat = Number(list[0].lat);
-    const lng = Number(list[0].lon);
-    return Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null;
-  } catch {
-    return null;
-  }
-}
-
-async function queryPhotonSingle(query: string): Promise<Coordinates | null> {
-  try {
-    const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(query)}&limit=1`;
-    const response = await fetch(url, { signal: AbortSignal.timeout(5_000) });
-    if (!response.ok) return null;
-    const data = (await response.json()) as {
-      features?: Array<{ geometry?: { coordinates?: [number, number] } }>;
-    };
-    const coords = data.features?.[0]?.geometry?.coordinates;
-    if (!coords || coords.length < 2) return null;
-    const [lng, lat] = coords;
-    return Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null;
-  } catch {
-    return null;
-  }
-}
-
 /**
- * Busca coordenadas precisas de um endereço brasileiro em cascata
- * (Nominatim estruturado -> rua/cidade -> Photon -> CEP -> bairro).
+ * Busca coordenadas de um endereço brasileiro. A cascata de provedores é executada no backend
+ * (REC-27); falhas de serviço devolvem `null` sem entrar no cache.
  */
 export async function geocodeAddress(addr: {
   logradouro: string;
@@ -457,60 +316,29 @@ export async function geocodeAddress(addr: {
   const city = addr.cidade.trim();
   const state = addr.estado.trim().toUpperCase();
   const cepDigits = (addr.cep ?? '').replace(/\D/g, '');
-  const formattedCep =
-    cepDigits.length === 8 ? `${cepDigits.slice(0, 5)}-${cepDigits.slice(5)}` : '';
 
   const cacheKey = `${street}|${num}|${city}|${state}|${cepDigits}`.toLowerCase();
   if (geocodeCache.has(cacheKey)) {
     return geocodeCache.get(cacheKey) ?? null;
   }
 
-  let coords: Coordinates | null = null;
+  const params: Record<string, string> = { logradouro: street, cidade: city, estado: state };
+  if (num) params.numero = num;
+  if (bairro) params.bairro = bairro;
+  if (cepDigits.length === 8) params.cep = `${cepDigits.slice(0, 5)}-${cepDigits.slice(5)}`;
 
-  // 1. Nominatim estruturado (sem bairro, pois ViaCEP vs OSM divergem com frequência no Brasil)
-  if (street && city) {
-    const streetParam = num ? `${num} ${street}` : street;
-    coords = await queryNominatim(
-      `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&street=${encodeURIComponent(
-        streetParam,
-      )}&city=${encodeURIComponent(city)}&state=${encodeURIComponent(state)}&country=Brazil`,
-    );
+  try {
+    const { data } = await apiClient.get<{ coordinates: Coordinates | null }>('/geocoding/forward', {
+      params,
+    });
+    const c = data?.coordinates;
+    const coords =
+      c && Number.isFinite(c.lat) && Number.isFinite(c.lng) ? { lat: c.lat, lng: c.lng } : null;
+    geocodeCache.set(cacheKey, coords);
+    return coords;
+  } catch {
+    return null;
   }
-
-  // 2. Nominatim textual com rua + cidade + estado
-  if (!coords && street && city) {
-    coords = await queryNominatim(
-      `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=${encodeURIComponent(
-        `${street}, ${city}, ${state}, Brasil`,
-      )}`,
-    );
-  }
-
-  // 3. Photon (Komoot OSM)
-  if (!coords && street && city) {
-    coords = await queryPhotonSingle(`${street} ${num} ${city} ${state}`.trim());
-  }
-
-  // 4. Nominatim por CEP (postalcode)
-  if (!coords && formattedCep) {
-    coords = await queryNominatim(
-      `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&postalcode=${encodeURIComponent(
-        formattedCep,
-      )}&country=Brazil`,
-    );
-  }
-
-  // 5. Fallback por bairro + cidade + estado
-  if (!coords && bairro && city) {
-    coords = await queryNominatim(
-      `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=${encodeURIComponent(
-        `${bairro}, ${city}, ${state}, Brasil`,
-      )}`,
-    );
-  }
-
-  geocodeCache.set(cacheKey, coords);
-  return coords;
 }
 
 export interface PlaceAddressParts {
@@ -536,15 +364,6 @@ export interface ResolvedPlaceAddress extends ReverseGeocodedAddress {
   apelido?: string;
 }
 
-interface NominatimSearchItem {
-  place_id?: number;
-  name?: string;
-  display_name?: string;
-  lat?: string;
-  lon?: string;
-  address?: Record<string, string>;
-}
-
 function formatNormalizedCep(raw?: string): string {
   const digits = (raw ?? '').replace(/\D/g, '');
   return digits.length === 8 ? `${digits.slice(0, 5)}-${digits.slice(5)}` : '';
@@ -557,18 +376,6 @@ function buildPlaceApelido(name?: string, logradouro?: string): string | undefin
     return undefined;
   }
   return trimmed.length > 40 ? trimmed.slice(0, 40).trim() : trimmed;
-}
-
-function extractNominatimAddress(addr?: Record<string, string>): PlaceAddressParts {
-  if (!addr) return {};
-  return {
-    cep: formatNormalizedCep(addr.postcode),
-    logradouro: addr.road || addr.pedestrian || addr.residential || addr.footway || '',
-    numero: addr.house_number || '',
-    bairro: addr.suburb || addr.neighbourhood || addr.quarter || addr.city_district || '',
-    cidade: addr.city || addr.town || addr.village || addr.municipality || '',
-    estado: normalizeUf(addr.state, addr['ISO3166-2-lvl4']),
-  };
 }
 
 /**
@@ -620,149 +427,12 @@ export async function searchPlaces(query: string): Promise<PlaceSuggestion[]> {
     }
   }
 
-  // 1. Nominatim (excelente para nomes de locais, siglas brasileiras como USP/MASP, ruas e bairros)
+  // REC-27: Nominatim/Photon são consultados pelo backend.
   try {
-    const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&countrycodes=br&limit=7&accept-language=pt-BR&q=${encodeURIComponent(
-      trimmed,
-    )}`;
-    const response = await fetch(url, { signal: AbortSignal.timeout(6_000) });
-    if (response.ok) {
-      const list = (await response.json()) as NominatimSearchItem[];
-      const seen = new Set<string>();
-      const results: PlaceSuggestion[] = [];
-
-      for (let i = 0; i < list.length; i++) {
-        const item = list[i];
-        const lat = Number(item.lat);
-        const lng = Number(item.lon);
-        if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
-
-        const parts = extractNominatimAddress(item.address);
-        const rawName = (item.name ?? '').trim();
-        const streetWithNumber = parts.logradouro
-          ? parts.numero
-            ? `${parts.logradouro}, ${parts.numero}`
-            : parts.logradouro
-          : '';
-
-        const label = rawName || streetWithNumber || item.display_name?.split(',')[0]?.trim() || '';
-        if (!label) continue;
-
-        const cityState = [parts.cidade, parts.estado].filter(Boolean).join('/');
-        const subtitleParts = [
-          rawName && streetWithNumber && rawName.toLowerCase() !== parts.logradouro?.toLowerCase()
-            ? streetWithNumber
-            : '',
-          parts.bairro,
-          cityState,
-          parts.cep,
-        ].filter(Boolean);
-
-        const dedupeKey = `${label.toLowerCase()}|${(parts.logradouro ?? '').toLowerCase()}|${(
-          parts.cidade ?? ''
-        ).toLowerCase()}`;
-        if (seen.has(dedupeKey)) continue;
-        seen.add(dedupeKey);
-
-        results.push({
-          id: `nom-${item.place_id ?? i}-${lat.toFixed(5)}-${lng.toFixed(5)}`,
-          name: rawName || undefined,
-          label,
-          subtitle: subtitleParts.join(' • '),
-          lat,
-          lng,
-          address: parts,
-        });
-
-        if (results.length >= 6) break;
-      }
-
-      if (results.length > 0) {
-        return results;
-      }
-    }
-  } catch {
-    // tenta fallback no Photon
-  }
-
-  // 2. Fallback: Photon (Komoot OSM) filtrado para o Brasil
-  try {
-    const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(
-      trimmed,
-    )}&limit=8&lat=-23.55&lon=-46.63`;
-    const response = await fetch(url, { signal: AbortSignal.timeout(5_000) });
-    if (!response.ok) return [];
-
-    const data = (await response.json()) as {
-      features?: Array<{
-        geometry?: { coordinates?: [number, number] };
-        properties?: {
-          osm_id?: number;
-          name?: string;
-          street?: string;
-          housenumber?: string;
-          district?: string;
-          locality?: string;
-          city?: string;
-          state?: string;
-          postcode?: string;
-          countrycode?: string;
-        };
-      }>;
-    };
-
-    const results: PlaceSuggestion[] = [];
-    for (let i = 0; i < (data.features ?? []).length; i++) {
-      const f = data.features![i];
-      const coords = f.geometry?.coordinates;
-      const p = f.properties;
-      if (!coords || coords.length < 2 || !p) continue;
-      if (p.countrycode && p.countrycode !== 'BR') continue;
-
-      const streetPart = p.street || p.name || '';
-      const label =
-        p.name && p.street && p.name.toLowerCase() !== p.street.toLowerCase()
-          ? p.name
-          : p.housenumber && streetPart
-            ? `${streetPart}, ${p.housenumber}`
-            : streetPart;
-      if (!label) continue;
-
-      const uf = normalizeUf(p.state);
-      const cep = formatNormalizedCep(p.postcode);
-      const cityState = [p.city, uf || p.state].filter(Boolean).join('/');
-      const subtitle = [
-        p.name && p.street && p.name.toLowerCase() !== p.street.toLowerCase()
-          ? p.housenumber
-            ? `${p.street}, ${p.housenumber}`
-            : p.street
-          : '',
-        p.district || p.locality,
-        cityState,
-        cep,
-      ]
-        .filter(Boolean)
-        .join(' • ');
-
-      results.push({
-        id: `pho-${p.osm_id ?? i}-${coords[0]}-${coords[1]}`,
-        name: p.name || undefined,
-        label,
-        subtitle,
-        lat: coords[1],
-        lng: coords[0],
-        address: {
-          cep,
-          logradouro: p.street || '',
-          numero: p.housenumber || '',
-          bairro: p.district || p.locality || '',
-          cidade: p.city || '',
-          estado: uf,
-        },
-      });
-    }
-
-    return results;
+    const { data } = await apiClient.get<PlaceSuggestion[]>('/geocoding/places', {
+      params: { q: trimmed },
+    });
+    return Array.isArray(data) ? data : [];
   } catch {
     return [];
   }
@@ -770,7 +440,7 @@ export async function searchPlaces(query: string): Promise<PlaceSuggestion[]> {
 
 /**
  * Resolve e completa todos os dados reais de um local selecionado pela busca
- * (combinando Nominatim, geocodificação reversa e ViaCEP para garantir CEP,
+ * (combinando geocodificação reversa e consulta de CEP, ambas via backend, para garantir CEP,
  * logradouro, bairro, cidade, UF e coordenadas precisas).
  */
 export async function resolvePlaceDetails(place: PlaceSuggestion): Promise<ResolvedPlaceAddress> {

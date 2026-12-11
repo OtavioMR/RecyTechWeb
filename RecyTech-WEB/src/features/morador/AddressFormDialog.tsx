@@ -56,8 +56,8 @@ interface AddressFormDialogProps {
 /**
  * Modal de criação e edição de endereço do morador com:
  * - Busca inteligente pelo nome do local (ex.: USP, MASP, shopping, rua);
- * - Consulta automática ViaCEP;
- * - Preenchimento por GPS (Geolocation + Nominatim);
+ * - Consulta automática de CEP (via backend);
+ * - Preenchimento por GPS (Geolocation + geocodificação reversa via backend);
  * - Apelido rápido (Casa, Trabalho, etc.) e opção de marcar como Favorito.
  */
 export function AddressFormDialog({

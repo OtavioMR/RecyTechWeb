@@ -1,4 +1,5 @@
-import axios from 'axios';
+import { apiClient } from '@/lib/http';
+import { AppApiError } from '@/lib/errors';
 
 export interface ViaCepAddress {
   logradouro: string;
@@ -8,18 +9,9 @@ export interface ViaCepAddress {
   cep: string;
 }
 
-interface ViaCepRawResponse {
-  cep?: string;
-  logradouro?: string;
-  bairro?: string;
-  localidade?: string;
-  uf?: string;
-  erro?: boolean;
-}
-
 /**
- * Consulta a API pública do ViaCEP para preencher automaticamente
- * logradouro, bairro, cidade e UF a partir de um CEP de 8 dígitos.
+ * Consulta de CEP (Correios/ViaCEP) para preencher logradouro, bairro, cidade e UF.
+ * REC-27: a chamada passa pelo backend; o navegador não contata o ViaCEP.
  *
  * Falhas de rede ou CEPs não encontrados retornam `null` ou erro descritivo
  * sem impedir o preenchimento manual pelo morador.
@@ -30,28 +22,20 @@ export async function fetchAddressByCep(rawCep: string): Promise<ViaCepAddress |
     return null;
   }
 
-  const response = await axios.get<ViaCepRawResponse>(
-    `https://viacep.com.br/ws/${digits}/json/`,
-    { timeout: 6_000 },
-  );
-
-  if (response.data.erro) {
-    throw new Error('CEP não encontrado na base dos Correios.');
+  try {
+    const { data } = await apiClient.get<ViaCepAddress>(`/geocoding/cep/${digits}`);
+    return data;
+  } catch (error) {
+    if (error instanceof AppApiError && error.status === 404) {
+      throw new Error('CEP não encontrado na base dos Correios.');
+    }
+    throw error;
   }
-
-  return {
-    logradouro: response.data.logradouro ?? '',
-    bairro: response.data.bairro ?? '',
-    cidade: response.data.localidade ?? '',
-    estado: (response.data.uf ?? '').toUpperCase(),
-    cep: response.data.cep ?? `${digits.slice(0, 5)}-${digits.slice(5)}`,
-  };
 }
 
 /**
- * Busca um CEP oficial nos Correios (ViaCEP) a partir de UF, cidade e logradouro.
- * Útil quando um local encontrado pelo nome (ex.: universidade, parque, shopping)
- * não traz o código postal diretamente no OpenStreetMap.
+ * Busca um CEP oficial nos Correios a partir de UF, cidade e logradouro (via backend).
+ * Útil quando um local encontrado pelo nome não traz o código postal no OpenStreetMap.
  */
 export async function fetchAddressByStreet(
   estado: string,
@@ -67,27 +51,11 @@ export async function fetchAddressByStreet(
   }
 
   try {
-    const response = await axios.get<ViaCepRawResponse[]>(
-      `https://viacep.com.br/ws/${encodeURIComponent(uf)}/${encodeURIComponent(
-        cleanCity,
-      )}/${encodeURIComponent(cleanStreet)}/json/`,
-      { timeout: 5_000 },
+    const { data } = await apiClient.get<{ endereco: ViaCepAddress | null }>(
+      '/geocoding/cep-by-street',
+      { params: { estado: uf, cidade: cleanCity, logradouro: cleanStreet } },
     );
-
-    if (!Array.isArray(response.data) || response.data.length === 0) {
-      return null;
-    }
-
-    const first = response.data.find((item) => Boolean(item.cep)) ?? response.data[0];
-    if (!first?.cep) return null;
-
-    return {
-      logradouro: first.logradouro ?? cleanStreet,
-      bairro: first.bairro ?? '',
-      cidade: first.localidade ?? cleanCity,
-      estado: (first.uf ?? uf).toUpperCase(),
-      cep: first.cep,
-    };
+    return data?.endereco ?? null;
   } catch {
     return null;
   }

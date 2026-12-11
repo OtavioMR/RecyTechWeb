@@ -14,7 +14,7 @@ A aplicação separa de forma estrita três domínios independentes:
    - Cadastro de Morador com login automático e Wizard de 2 passos para Catador (conta + telefone/veículo).
 2. **Área do Morador (`/morador/*`) e Central do Catador (`/catador/*`)**:
    - Protegidas por `AuthProvider` (`recytech_user_token`) e `RoleGuard`, impedindo acesso cruzado entre perfis.
-   - Morador: solicitação rápida em tela única, acompanhamento ao vivo (polling seguro de 12s), endereços com ViaCEP e perfil sem CPF (LGPD).
+   - Morador: solicitação rápida em tela única, acompanhamento ao vivo (polling seguro de 12s), endereços com consulta de CEP (via backend) e perfil sem CPF (LGPD).
    - Catador: checklist de prontidão (telefone + veículo), radar de coletas disponíveis com tratamento de concorrência (`409 Conflict`), recusa persistida e painel de corrida ativa com links para Google Maps e Waze.
 3. **Portal Administrativo Separado (`/admin/login` e `/admin/*`)**:
    - Sessão completamente isolada via `AdminAuthProvider` (`recytech_admin_token` + `adminApiClient`), permitindo manter o painel admin aberto sem colidir com sessões de teste de Morador/Catador.
@@ -93,6 +93,8 @@ O projeto não depende de nenhuma plataforma de hospedagem. O `dist/` é estáti
 1. Responder rotas desconhecidas com `index.html` (fallback de SPA).
 2. Enviar os headers de `buildSecurityHeaders()` em [`security-headers.ts`](security-headers.ts) (`X-Frame-Options`, `frame-ancestors`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`, COOP e HSTS sob HTTPS).
 3. Ficar no **mesmo site** (mesmo domínio registrável) da API, ex.: `app.exemplo.com` + `api.exemplo.com`: a sessão usa cookies `SameSite=Strict`.
+
+Detalhes, limitações da `<meta>` e o que configurar no servidor: [SECURITY-HEADERS.md](SECURITY-HEADERS.md). **Geocodificação (REC-27):** o navegador só fala com a API (`/geocoding/*`); testes de regressão: `npm test`.
 
 A CSP já é injetada como `<meta>` no `index.html` do build (com a origem de `VITE_API_URL`); `npm run preview` aplica todos os headers para validação local.
 
