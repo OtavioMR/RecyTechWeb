@@ -25,7 +25,8 @@ const accountSchema = z.object({
   senha: z
     .string()
     .optional()
-    .refine((v) => !v || v.length >= 6, 'A nova senha deve ter pelo menos 6 caracteres.'),
+    .refine((v) => !v || v.length >= 8, 'A nova senha deve ter pelo menos 8 caracteres.'),
+  senhaAtual: z.string().max(72, 'Máximo de 72 caracteres.').optional(),
 });
 
 const contactSchema = z.object({
@@ -74,6 +75,7 @@ export function CatadorPerfilPage() {
       nomeCompleto: meQuery.data.nomeCompleto,
       email: meQuery.data.dadosCatador?.email ?? '',
       senha: '',
+      senhaAtual: '',
     });
     contactForm.reset({
       telefone: meQuery.data.dadosCatador?.telefone ?? '',
@@ -82,9 +84,16 @@ export function CatadorPerfilPage() {
 
   const updateAccountMutation = useMutation({
     mutationFn: catadorService.updateMe,
-    onSuccess: async () => {
+    onSuccess: async (_data, variables) => {
+      // Troca de e-mail/senha revoga a sessão no servidor (REC-08): exige novo login.
+      if (variables.senhaAtual) {
+        logout();
+        navigate('/entrar', { replace: true });
+        return;
+      }
       setAccountFeedback({ type: 'ok', text: 'Dados de acesso atualizados.' });
       accountForm.setValue('senha', '');
+      accountForm.setValue('senhaAtual', '');
       await qc.invalidateQueries({ queryKey: ['catador', 'me'] });
       await refreshSession();
     },
@@ -176,6 +185,24 @@ export function CatadorPerfilPage() {
     }
   };
 
+  const onSaveAccount = (values: AccountValues) => {
+    const email = values.email.toLowerCase();
+    const novaSenha = values.senha?.trim() ? values.senha : undefined;
+    const credenciaisMudam = Boolean(novaSenha) || email !== (meQuery.data?.dadosCatador?.email ?? '');
+    if (credenciaisMudam && !values.senhaAtual) {
+      accountForm.setError('senhaAtual', {
+        message: 'Informe a senha atual para alterar e-mail ou senha.',
+      });
+      return;
+    }
+    updateAccountMutation.mutate({
+      nomeCompleto: values.nomeCompleto,
+      email,
+      senha: novaSenha,
+      senhaAtual: credenciaisMudam ? values.senhaAtual : undefined,
+    });
+  };
+
   const handleLogout = () => {
     logout();
     navigate('/', { replace: true });
@@ -223,7 +250,7 @@ export function CatadorPerfilPage() {
             <input
               ref={fileInputRef}
               type="file"
-              accept="image/*"
+              accept="image/jpeg,image/png,image/webp"
               className="hidden"
               onChange={handleAvatarSelected}
             />
@@ -266,13 +293,7 @@ export function CatadorPerfilPage() {
 
       <div className="grid gap-6 lg:grid-cols-2">
         <form
-          onSubmit={accountForm.handleSubmit((values) =>
-            updateAccountMutation.mutate({
-              nomeCompleto: values.nomeCompleto,
-              email: values.email.toLowerCase(),
-              senha: values.senha?.trim() ? values.senha : undefined,
-            }),
-          )}
+          onSubmit={accountForm.handleSubmit(onSaveAccount)}
           className="space-y-4 rounded-2xl border border-border bg-surface p-4 shadow-xs sm:p-6"
           noValidate
         >
@@ -297,6 +318,15 @@ export function CatadorPerfilPage() {
             placeholder="Deixe em branco para manter a atual"
             error={accountForm.formState.errors.senha?.message}
             {...accountForm.register('senha')}
+          />
+
+          <Input
+            label="Senha atual"
+            type="password"
+            autoComplete="current-password"
+            placeholder="Obrigatória para alterar e-mail ou senha"
+            error={accountForm.formState.errors.senhaAtual?.message}
+            {...accountForm.register('senhaAtual')}
           />
 
           {accountFeedback && (

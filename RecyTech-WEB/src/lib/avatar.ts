@@ -4,11 +4,14 @@ export interface AvatarCropArea {
   size: number;
 }
 
+export const ALLOWED_AVATAR_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+export const AVATAR_ACCEPT_ATTR = ALLOWED_AVATAR_TYPES.join(',');
+
 /**
  * Valida se o arquivo selecionado é uma imagem suportada.
  */
 export function validateAvatarFile(file: File): void {
-  if (!file.type.startsWith('image/')) {
+  if (!ALLOWED_AVATAR_TYPES.includes(file.type)) {
     throw new Error('Selecione um arquivo de imagem válido (JPG, PNG ou WebP).');
   }
 }

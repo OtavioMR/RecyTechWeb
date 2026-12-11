@@ -142,7 +142,11 @@ export function ActivePickupPanel({ pedido }: { pedido: Pedido }) {
           <p className="mt-1 text-base font-medium text-ink">
             {formatAddressLine(pedido.endereco)}
           </p>
-          <p className="mt-0.5 text-sm text-muted tabular-nums">CEP {pedido.endereco.cep}</p>
+          {pedido.endereco.cep ? (
+            <p className="mt-0.5 text-sm text-muted tabular-nums">CEP {pedido.endereco.cep}</p>
+          ) : (
+            <p className="mt-0.5 text-sm text-muted">Endereço completo liberado após o aceite.</p>
+          )}
         </div>
 
         <div>

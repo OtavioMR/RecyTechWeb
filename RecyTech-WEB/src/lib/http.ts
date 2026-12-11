@@ -1,9 +1,10 @@
 import axios, { type AxiosInstance, type InternalAxiosRequestConfig } from 'axios';
 import { parseApiError } from './errors';
 
+// Fallback para localhost somente em desenvolvimento; o build de produção exige VITE_API_URL (vite.config.ts).
 export const API_BASE_URL =
   (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/+$/, '') ||
-  'http://localhost:3000';
+  (import.meta.env.DEV ? 'http://localhost:3000' : '');
 
 export const USER_TOKEN_KEY = 'recytech_user_token';
 export const ADMIN_TOKEN_KEY = 'recytech_admin_token';
@@ -42,7 +43,15 @@ function createScopedHttpClient(tokenStorageKey: string, scope: AuthScope): Axio
       const isLoginEndpoint = requestUrl.includes('/auth/login') || requestUrl.includes('/auth/catador/login');
 
       // Nunca redireciona em 401 oriundo da própria tela de login (credenciais inválidas).
-      if (status === 401 && !isLoginEndpoint) {
+      // Só invalida a sessão se o token enviado na requisição que falhou ainda é o token atual
+      // (evita que uma resposta 401 tardia apague um token recém-obtido em novo login).
+      const sentAuth = String(
+        error?.config?.headers?.Authorization ?? error?.config?.headers?.get?.('Authorization') ?? '',
+      );
+      const sentToken = sentAuth.replace(/^Bearer\s+/i, '');
+      const currentToken = localStorage.getItem(tokenStorageKey);
+
+      if (status === 401 && !isLoginEndpoint && sentToken && sentToken === currentToken) {
         localStorage.removeItem(tokenStorageKey);
         window.dispatchEvent(
           new CustomEvent<{ scope: AuthScope }>(AUTH_EXPIRED_EVENT, {

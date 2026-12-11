@@ -44,7 +44,7 @@ export const catadorService = {
     await apiClient.delete('/catadores/me');
   },
 
-  async updateDadosContato(payload: { telefone?: string; email?: string }): Promise<DadosCatador> {
+  async updateDadosContato(payload: { telefone?: string; email?: string; senhaAtual?: string }): Promise<DadosCatador> {
     const { data } = await apiClient.patch<DadosCatador>('/dados-catador/me', payload);
     return data;
   },

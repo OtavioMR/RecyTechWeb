@@ -26,7 +26,7 @@ const LEVEL_LABELS: Record<AdminLevel, string> = {
 const createAdminSchema = z.object({
   nomeCompleto: z.string().trim().min(3, 'Mínimo de 3 caracteres.'),
   email: z.string().trim().email('Informe um e-mail válido.'),
-  senha: z.string().min(6, 'A senha deve ter pelo menos 6 caracteres.'),
+  senha: z.string().min(12, 'A senha deve ter pelo menos 12 caracteres.').max(72, 'Máximo de 72 caracteres.'),
   nivel: z.nativeEnum(AdminLevel),
 });
 
@@ -36,7 +36,7 @@ const editAdminSchema = z.object({
   senha: z
     .string()
     .optional()
-    .refine((v) => !v || v.length >= 6, 'A nova senha deve ter pelo menos 6 caracteres.'),
+    .refine((v) => !v || v.length >= 12, 'A nova senha deve ter pelo menos 12 caracteres.'),
   nivel: z.nativeEnum(AdminLevel),
 });
 
@@ -314,7 +314,7 @@ export function AdminTeamPage() {
             <Input
               label={editing ? 'Nova senha (opcional)' : 'Senha inicial'}
               type="password"
-              placeholder={editing ? 'Manter atual' : 'Mínimo 6 caracteres'}
+              placeholder={editing ? 'Manter atual' : 'Mínimo 12 caracteres'}
               error={form.formState.errors.senha?.message}
               {...form.register('senha')}
             />

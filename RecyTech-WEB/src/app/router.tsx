@@ -1,5 +1,5 @@
 import { lazy, Suspense, type ComponentType } from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom';
 import { AdminShell } from '@/components/layout/AdminShell';
 import { WorkspaceShell } from '@/components/layout/WorkspaceShell';
 import { WorkspaceShellSkeleton } from '@/components/ui/Skeletons';
@@ -8,6 +8,7 @@ import { LoginPage } from '@/pages/public/LoginPage';
 import { NotFoundPage } from '@/pages/public/NotFoundPage';
 import { RegisterCatadorPage } from '@/pages/public/RegisterCatadorPage';
 import { RegisterMoradorPage } from '@/pages/public/RegisterMoradorPage';
+import { AdminAuthProvider } from '@/features/admin/AdminAuthContext';
 import { AdminPermission, Role } from '@/types/api';
 import { AdminGuard, AdminPermissionGuard, RoleGuard } from './guards';
 
@@ -79,6 +80,15 @@ const AdminProfilePage = lazyNamed(
   'AdminProfilePage',
 );
 
+/** Monta a sessão administrativa somente nas rotas `/admin/*`. */
+function AdminAuthLayout() {
+  return (
+    <AdminAuthProvider>
+      <Outlet />
+    </AdminAuthProvider>
+  );
+}
+
 /**
  * Roteador principal da aplicação RecyTech.
  *
@@ -120,6 +130,7 @@ export function AppRouter() {
           </Route>
 
           {/* Portal Administrativo Separado */}
+          <Route element={<AdminAuthLayout />}>
           <Route path="/admin/login" element={<AdminLoginPage />} />
           <Route element={<AdminGuard />}>
             <Route path="/admin" element={<AdminShell />}>
@@ -174,6 +185,7 @@ export function AppRouter() {
               />
               <Route path="conta" element={<AdminProfilePage />} />
             </Route>
+          </Route>
           </Route>
 
           <Route path="*" element={<NotFoundPage />} />

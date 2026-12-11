@@ -2,6 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { useForm } from 'react-hook-form';
+import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { z } from 'zod';
 import { Button } from '@/components/ui/Button';
@@ -19,7 +20,8 @@ const profileSchema = z.object({
   senha: z
     .string()
     .optional()
-    .refine((v) => !v || v.length >= 6, 'A nova senha deve ter pelo menos 6 caracteres.'),
+    .refine((v) => !v || v.length >= 12, 'A nova senha deve ter pelo menos 12 caracteres.'),
+  senhaAtual: z.string().max(72, 'Máximo de 72 caracteres.').optional(),
 });
 
 type ProfileValues = z.infer<typeof profileSchema>;
@@ -36,7 +38,8 @@ const LEVEL_LABELS: Record<AdminLevel, string> = {
  */
 export function AdminProfilePage() {
   const qc = useQueryClient();
-  const { refreshAdmin } = useAdminAuth();
+  const navigate = useNavigate();
+  const { refreshAdmin, logout } = useAdminAuth();
 
   const meQuery = useQuery({
     queryKey: ['admin', 'me'],
@@ -57,14 +60,23 @@ export function AdminProfilePage() {
     form.reset({
       nomeCompleto: meQuery.data.nomeCompleto,
       senha: '',
+      senhaAtual: '',
     });
   }, [meQuery.data, form]);
 
   const updateMutation = useMutation({
     mutationFn: adminService.updateMe,
-    onSuccess: async () => {
+    onSuccess: async (_data, variables) => {
+      // Troca de senha revoga a sessão no servidor (REC-08): exige novo login.
+      if (variables.senhaAtual) {
+        toast.success('Senha alterada. Faça login novamente.');
+        logout();
+        navigate('/admin/login', { replace: true });
+        return;
+      }
       toast.success('Dados pessoais atualizados.');
       form.setValue('senha', '');
+      form.setValue('senhaAtual', '');
       await qc.invalidateQueries({ queryKey: ['admin', 'me'] });
       await refreshAdmin();
     },
@@ -102,12 +114,18 @@ export function AdminProfilePage() {
 
       <div className="grid gap-6 lg:grid-cols-2">
         <form
-          onSubmit={form.handleSubmit((values) =>
+          onSubmit={form.handleSubmit((values) => {
+            const novaSenha = values.senha?.trim() ? values.senha : undefined;
+            if (novaSenha && !values.senhaAtual) {
+              form.setError('senhaAtual', { message: 'Informe a senha atual para alterar a senha.' });
+              return;
+            }
             updateMutation.mutate({
               nomeCompleto: values.nomeCompleto,
-              senha: values.senha?.trim() ? values.senha : undefined,
-            }),
-          )}
+              senha: novaSenha,
+              senhaAtual: novaSenha ? values.senhaAtual : undefined,
+            });
+          })}
           className="space-y-4 rounded-2xl border border-border bg-surface p-6"
           noValidate
         >
@@ -127,6 +145,15 @@ export function AdminProfilePage() {
             placeholder="Deixe em branco para manter a atual"
             error={form.formState.errors.senha?.message}
             {...form.register('senha')}
+          />
+
+          <Input
+            label="Senha atual"
+            type="password"
+            autoComplete="current-password"
+            placeholder="Obrigatória para alterar a senha"
+            error={form.formState.errors.senhaAtual?.message}
+            {...form.register('senhaAtual')}
           />
 
           <Button type="submit" variant="secondary" isLoading={updateMutation.isPending}>

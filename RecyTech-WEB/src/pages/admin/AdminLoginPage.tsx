@@ -13,7 +13,7 @@ import { useAdminAuth } from '@/features/admin/AdminAuthContext';
 import { parseApiError } from '@/lib/errors';
 
 const adminLoginSchema = z.object({
-  email: z.string().trim().email('Informe um e-mail administrativo válido.'),
+  email: z.string().trim().toLowerCase().email('Informe um e-mail administrativo válido.'),
   senha: z.string().min(1, 'A senha é obrigatória.'),
 });
 

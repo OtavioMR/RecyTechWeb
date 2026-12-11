@@ -25,7 +25,8 @@ const accountSchema = z.object({
   senha: z
     .string()
     .optional()
-    .refine((v) => !v || v.length >= 6, 'A nova senha deve ter pelo menos 6 caracteres.'),
+    .refine((v) => !v || v.length >= 8, 'A nova senha deve ter pelo menos 8 caracteres.'),
+  senhaAtual: z.string().max(72, 'Máximo de 72 caracteres.').optional(),
 });
 
 const contactSchema = z.object({
@@ -75,6 +76,7 @@ export function MoradorPerfilPage() {
       nomeCompleto: meQuery.data.nomeCompleto,
       email: meQuery.data.dadosUsuario?.emailUsuario ?? '',
       senha: '',
+      senhaAtual: '',
     });
     contactForm.reset({
       telefone: meQuery.data.dadosUsuario?.telefone ?? '',
@@ -83,9 +85,16 @@ export function MoradorPerfilPage() {
 
   const updateAccountMutation = useMutation({
     mutationFn: moradorService.updateMe,
-    onSuccess: async () => {
+    onSuccess: async (_data, variables) => {
+      // Troca de e-mail/senha revoga a sessão no servidor (REC-08): exige novo login.
+      if (variables.senhaAtual) {
+        logout();
+        navigate('/entrar', { replace: true });
+        return;
+      }
       setAccountFeedback({ type: 'ok', text: 'Dados da conta atualizados.' });
       accountForm.setValue('senha', '');
+      accountForm.setValue('senhaAtual', '');
       await qc.invalidateQueries({ queryKey: ['morador', 'me'] });
       await refreshSession();
     },
@@ -183,10 +192,20 @@ export function MoradorPerfilPage() {
   };
 
   const onSaveAccount = (values: AccountValues) => {
+    const email = values.email.toLowerCase();
+    const novaSenha = values.senha?.trim() ? values.senha : undefined;
+    const credenciaisMudam = Boolean(novaSenha) || email !== (meQuery.data?.dadosUsuario?.emailUsuario ?? '');
+    if (credenciaisMudam && !values.senhaAtual) {
+      accountForm.setError('senhaAtual', {
+        message: 'Informe a senha atual para alterar e-mail ou senha.',
+      });
+      return;
+    }
     updateAccountMutation.mutate({
       nomeCompleto: values.nomeCompleto,
-      email: values.email.toLowerCase(),
-      senha: values.senha?.trim() ? values.senha : undefined,
+      email,
+      senha: novaSenha,
+      senhaAtual: credenciaisMudam ? values.senhaAtual : undefined,
     });
   };
 
@@ -239,7 +258,7 @@ export function MoradorPerfilPage() {
             <input
               ref={fileInputRef}
               type="file"
-              accept="image/*"
+              accept="image/jpeg,image/png,image/webp"
               className="hidden"
               onChange={handleAvatarSelected}
             />
@@ -307,6 +326,15 @@ export function MoradorPerfilPage() {
             placeholder="Deixe em branco para manter a atual"
             error={accountForm.formState.errors.senha?.message}
             {...accountForm.register('senha')}
+          />
+
+          <Input
+            label="Senha atual"
+            type="password"
+            autoComplete="current-password"
+            placeholder="Obrigatória para alterar e-mail ou senha"
+            error={accountForm.formState.errors.senhaAtual?.message}
+            {...accountForm.register('senhaAtual')}
           />
 
           {accountFeedback && (

@@ -12,6 +12,8 @@ const SIZE_CLASSES = {
   xl: 'h-20 w-20 text-xl',
 };
 
+const SAFE_AVATAR_PATTERN = /^data:image\/(jpeg|png|webp);base64,/;
+
 function getInitials(name?: string | null): string {
   if (!name) return 'RT';
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -26,10 +28,11 @@ function getInitials(name?: string | null): string {
 export function UserAvatar({ name, avatarUrl, size = 'md', className = '' }: UserAvatarProps) {
   const sizeClass = SIZE_CLASSES[size];
 
-  if (avatarUrl) {
+  if (avatarUrl && SAFE_AVATAR_PATTERN.test(avatarUrl)) {
     return (
       <img
         src={avatarUrl}
+        referrerPolicy="no-referrer"
         alt={name ? `Foto de ${name}` : 'Foto de perfil'}
         className={`${sizeClass} shrink-0 rounded-full border border-border object-cover ring-2 ring-emerald/20 ${className}`}
       />
