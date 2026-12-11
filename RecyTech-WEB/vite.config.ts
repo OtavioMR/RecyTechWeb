@@ -62,6 +62,8 @@ export default defineConfig(({ command, mode }) => {
       // defina VITE_DEV_HOST=true (ou um IP/host específico).
       host: env.VITE_DEV_HOST === 'true' ? true : env.VITE_DEV_HOST || 'localhost',
       port: 5173,
+      // Túnel HTTPS (cloudflared) para testar GPS no celular: ver scripts/dev-tunnel.ps1.
+      allowedHosts: ['.trycloudflare.com'],
       // Sem CSP no dev: o React Refresh injeta script inline.
       headers: buildSecurityHeaders(apiUrl, { includeCsp: false }),
     },
