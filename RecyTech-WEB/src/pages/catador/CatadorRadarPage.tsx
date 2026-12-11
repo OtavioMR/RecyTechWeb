@@ -41,7 +41,7 @@ const ACTIVE_STATUSES = new Set<StatusPedido>([
  */
 export function CatadorRadarPage() {
   const qc = useQueryClient();
-  const { isConnected, connectionStatus, locationSource, soundEnabled, toggleSound, retryGps } = useRealtime();
+  const { isConnected, connectionStatus, locationSource, soundEnabled, toggleSound, retryGps, disponivel, setDisponivel, hasActivePickup } = useRealtime();
   const [phoneInput, setPhoneInput] = useState('');
   const [vehicleDialogOpen, setVehicleDialogOpen] = useState(false);
 
@@ -156,6 +156,29 @@ export function CatadorRadarPage() {
             />
             {isConnected ? 'Ao vivo' : connectionStatus === 'offline' ? 'Offline' : 'Reconectando'}
           </span>
+
+          <button
+            type="button"
+            role="switch"
+            aria-checked={disponivel}
+            onClick={() => setDisponivel(!disponivel)}
+            className={[
+              'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition hover:opacity-90',
+              disponivel
+                ? 'border-emerald/35 bg-status-progress-bg text-emerald'
+                : 'border-border bg-surface-subtle text-muted',
+            ].join(' ')}
+            title={
+              hasActivePickup
+                ? 'Localizacao compartilhada enquanto houver coleta ativa'
+                : 'Compartilhar localizacao para receber coletas proximas'
+            }
+          >
+            <span
+              className={['h-2 w-2 rounded-full', disponivel ? 'bg-emerald' : 'bg-muted'].join(' ')}
+            />
+            {disponivel ? 'Disponivel' : 'Indisponivel'}
+          </button>
 
           {locationSource === 'gps' ? (
             <span className="inline-flex items-center gap-1.5 rounded-full border border-teal/30 bg-status-active-bg px-3 py-1 text-xs font-semibold text-teal">

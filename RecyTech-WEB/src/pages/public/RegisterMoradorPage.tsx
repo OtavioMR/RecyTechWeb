@@ -20,7 +20,7 @@ const registerMoradorSchema = z
       .trim()
       .min(3, 'Informe seu nome completo.')
       .max(120, 'Máximo de 120 caracteres.'),
-    email: z.string().trim().email('Informe um e-mail válido.'),
+    email: z.string().trim().toLowerCase().email('Informe um e-mail válido.'),
     senha: z
       .string()
       .min(6, 'A senha deve ter pelo menos 6 caracteres.')

@@ -1,4 +1,4 @@
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   createContext,
   useCallback,
@@ -17,7 +17,22 @@ import { catadorService } from '@/features/catador/catador.service';
 import { distanceInMeters, getIpLocation } from '@/lib/geocoding';
 import { API_BASE_URL, USER_TOKEN_KEY } from '@/lib/http';
 import { isRadarSoundEnabled, playNewPickupChime, setRadarSoundEnabled } from '@/lib/sound';
-import { Role, type Pedido } from '@/types/api';
+import { Role, StatusPedido, type Pedido } from '@/types/api';
+
+const CATADOR_DISPONIVEL_KEY = 'recytech_catador_disponivel';
+const ACTIVE_PICKUP_STATUSES = new Set<StatusPedido>([
+  StatusPedido.ACEITO,
+  StatusPedido.A_CAMINHO,
+  StatusPedido.EM_COLETA,
+]);
+
+function readDisponivel(): boolean {
+  try {
+    return localStorage.getItem(CATADOR_DISPONIVEL_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
 
 export type LocationSource = 'gps' | 'ip' | 'unknown';
 export type ConnectionStatus = 'connected' | 'connecting' | 'offline';
@@ -29,6 +44,9 @@ interface RealtimeContextValue {
   soundEnabled: boolean;
   toggleSound: () => void;
   retryGps: () => void;
+  disponivel: boolean;
+  setDisponivel: (value: boolean) => void;
+  hasActivePickup: boolean;
 }
 
 const RealtimeContext = createContext<RealtimeContextValue>({
@@ -38,6 +56,9 @@ const RealtimeContext = createContext<RealtimeContextValue>({
   soundEnabled: true,
   toggleSound: () => undefined,
   retryGps: () => undefined,
+  disponivel: false,
+  setDisponivel: () => undefined,
+  hasActivePickup: false,
 });
 
 function sortDisponiveis(list: Pedido[]): Pedido[] {
@@ -67,6 +88,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
   const [locationSource, setLocationSource] = useState<LocationSource>('unknown');
   const [soundEnabled, setSoundEnabled] = useState<boolean>(() => isRadarSoundEnabled());
   const [gpsRetryNonce, setGpsRetryNonce] = useState(0);
+  const [disponivel, setDisponivelState] = useState<boolean>(() => readDisponivel());
 
   const socketRef = useRef<Socket | null>(null);
   const lastSentLocationRef = useRef<{
@@ -84,6 +106,25 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
       return next;
     });
   }, []);
+
+  const setDisponivel = useCallback((value: boolean) => {
+    setDisponivelState(value);
+    try {
+      localStorage.setItem(CATADOR_DISPONIVEL_KEY, String(value));
+    } catch {
+      // ignora erro de armazenamento
+    }
+  }, []);
+
+  const isCatador = isAuthenticated && user?.role === Role.CATADOR;
+  const minhasColetasQuery = useQuery({
+    queryKey: ['catador', 'coletas'],
+    queryFn: () => catadorService.listMinhasColetas(),
+    enabled: isCatador,
+  });
+  const hasActivePickup =
+    minhasColetasQuery.data?.some((p) => ACTIVE_PICKUP_STATUSES.has(p.status)) ?? false;
+  const shouldTrack = disponivel || hasActivePickup;
 
   const retryGps = useCallback(() => {
     setGpsRetryNonce((n) => n + 1);
@@ -337,6 +378,12 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
       return;
     }
 
+    // Sem disponibilidade explicita nem coleta ativa: nao rastreia (watch encerrado pelo cleanup).
+    if (!shouldTrack) {
+      setLocationSource('unknown');
+      return;
+    }
+
     let cancelled = false;
     let watchId: number | null = null;
 
@@ -383,7 +430,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
       }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isAuthenticated, user?.id, user?.role, gpsRetryNonce, sendCatadorLocation]);
+  }, [isAuthenticated, user?.id, user?.role, gpsRetryNonce, sendCatadorLocation, shouldTrack]);
 
   const value = useMemo<RealtimeContextValue>(
     () => ({
@@ -393,8 +440,21 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
       soundEnabled,
       toggleSound,
       retryGps,
+      disponivel,
+      setDisponivel,
+      hasActivePickup,
     }),
-    [isConnected, connectionStatus, locationSource, soundEnabled, toggleSound, retryGps],
+    [
+      isConnected,
+      connectionStatus,
+      locationSource,
+      soundEnabled,
+      toggleSound,
+      retryGps,
+      disponivel,
+      setDisponivel,
+      hasActivePickup,
+    ],
   );
 
   return <RealtimeContext.Provider value={value}>{children}</RealtimeContext.Provider>;
