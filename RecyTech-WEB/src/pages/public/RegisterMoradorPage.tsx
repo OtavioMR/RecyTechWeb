@@ -23,8 +23,8 @@ const registerMoradorSchema = z
     email: z.string().trim().toLowerCase().email('Informe um e-mail válido.'),
     senha: z
       .string()
-      .min(6, 'A senha deve ter pelo menos 6 caracteres.')
-      .max(100, 'Máximo de 100 caracteres.'),
+      .min(8, 'A senha deve ter pelo menos 8 caracteres.')
+      .max(72, 'Máximo de 72 caracteres.'),
     confirmarSenha: z.string().min(1, 'Confirme sua senha.'),
   })
   .refine((data) => data.senha === data.confirmarSenha, {
@@ -118,7 +118,7 @@ export function RegisterMoradorPage() {
               label="Senha"
               type="password"
               autoComplete="new-password"
-              placeholder="Mínimo 6 caracteres"
+              placeholder="Mínimo 8 caracteres"
               error={errors.senha?.message}
               {...register('senha')}
             />

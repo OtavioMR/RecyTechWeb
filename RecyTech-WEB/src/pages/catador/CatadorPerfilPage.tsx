@@ -25,7 +25,7 @@ const accountSchema = z.object({
   senha: z
     .string()
     .optional()
-    .refine((v) => !v || v.length >= 6, 'A nova senha deve ter pelo menos 6 caracteres.'),
+    .refine((v) => !v || v.length >= 8, 'A nova senha deve ter pelo menos 8 caracteres.'),
   senhaAtual: z.string().max(72, 'Máximo de 72 caracteres.').optional(),
 });
 
