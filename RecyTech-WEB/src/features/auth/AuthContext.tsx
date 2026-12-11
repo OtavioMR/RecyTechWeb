@@ -171,7 +171,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const logout = useCallback(() => {
+    const token = localStorage.getItem(USER_TOKEN_KEY);
     clearSession();
+    // Revoga o token no servidor (REC-08), sem bloquear a UI.
+    if (token) void authService.logout(token, 'user');
   }, [clearSession]);
 
   const value = useMemo<AuthContextValue>(

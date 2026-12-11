@@ -195,7 +195,10 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
   );
 
   const logout = useCallback(() => {
+    const token = localStorage.getItem(ADMIN_TOKEN_KEY);
     clearAdminSession();
+    // Revoga o token no servidor (REC-08), sem bloquear a UI.
+    if (token) void authService.logout(token, 'admin');
   }, [clearAdminSession]);
 
   const value = useMemo<AdminAuthContextValue>(

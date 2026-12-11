@@ -300,6 +300,8 @@ export interface UpdateProfilePayload {
   nomeCompleto?: string;
   email?: string;
   senha?: string;
+  /** Obrigatória ao alterar e-mail ou senha (REC-09). */
+  senhaAtual?: string;
   avatarUrl?: string | null;
 }
 
@@ -383,4 +385,6 @@ export interface AdminUpdateAdminPayload {
 export interface AdminUpdateMePayload {
   nomeCompleto?: string;
   senha?: string;
+  /** Obrigatória ao alterar a senha (REC-09). */
+  senhaAtual?: string;
 }

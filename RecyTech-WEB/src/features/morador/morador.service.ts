@@ -31,7 +31,7 @@ export const moradorService = {
     await apiClient.delete('/usuarios/me');
   },
 
-  async updateDadosContato(payload: { telefone?: string; emailUsuario?: string }): Promise<DadosUsuario> {
+  async updateDadosContato(payload: { telefone?: string; emailUsuario?: string; senhaAtual?: string }): Promise<DadosUsuario> {
     const { data } = await apiClient.patch<DadosUsuario>('/dados-usuario/me', payload);
     return data;
   },
