@@ -15,7 +15,7 @@ const VOLUME_ICONS: Record<QuantidadeItem, typeof ShoppingBag> = {
 
 interface StepQuantityProps {
   selectedTipos: TipoLixo[];
-  defaultVolume: QuantidadeItem;
+  defaultVolume: QuantidadeItem | null;
   perMaterialVolume: Record<number, QuantidadeItem>;
   onSelectDefaultVolume: (volume: QuantidadeItem) => void;
   onSelectMaterialVolume: (idTipoLixo: number, volume: QuantidadeItem) => void;
@@ -37,6 +37,9 @@ export function StepQuantity({
   onNext,
 }: StepQuantityProps) {
   const [customizeEach, setCustomizeEach] = useState(false);
+  const canProceed = selectedTipos.every(
+    (tipo) => (perMaterialVolume[tipo.id] ?? defaultVolume) != null,
+  );
 
   return (
     <section className="space-y-5 rounded-2xl border border-border bg-surface p-4 shadow-sm sm:p-6">
@@ -120,7 +123,7 @@ export function StepQuantity({
           {customizeEach && (
             <div className="mt-4 space-y-3 border-t border-border pt-4">
               {selectedTipos.map((tipo) => {
-                const value = perMaterialVolume[tipo.id] ?? defaultVolume;
+                const value = perMaterialVolume[tipo.id] ?? defaultVolume ?? null;
                 return (
                   <div
                     key={tipo.id}
@@ -166,6 +169,7 @@ export function StepQuantity({
           size="lg"
           rightIcon={<ArrowRight className="h-4 w-4" />}
           onClick={onNext}
+          disabled={!canProceed}
           className="w-full sm:w-auto"
         >
           Revisar solicitação

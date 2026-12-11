@@ -56,7 +56,7 @@ export function MoradorHomePage() {
   const [selectedEnderecoId, setSelectedEnderecoId] = useState<string>('');
   const [draftEndereco, setDraftEndereco] = useState<EnderecoUsuario | null>(null);
   const [selectedMaterialIds, setSelectedMaterialIds] = useState<number[]>([]);
-  const [defaultVolume, setDefaultVolume] = useState<QuantidadeItem>(QuantidadeItem.MEDIO);
+  const [defaultVolume, setDefaultVolume] = useState<QuantidadeItem | null>(null);
   const [perMaterialVolume, setPerMaterialVolume] = useState<Record<number, QuantidadeItem>>({});
   const [observacao, setObservacao] = useState('');
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -437,7 +437,7 @@ export function MoradorHomePage() {
       setSubmitError(null);
       setSelectedMaterialIds([]);
       setPerMaterialVolume({});
-      setDefaultVolume(QuantidadeItem.MEDIO);
+      setDefaultVolume(null);
       setObservacao('');
       setDraftEndereco(null);
       setQuickLocation(null);
@@ -682,6 +682,15 @@ export function MoradorHomePage() {
       return;
     }
 
+    const missingVolume = selectedMaterialIds.some(
+      (id) => (perMaterialVolume[id] ?? defaultVolume) == null,
+    );
+    if (missingVolume) {
+      setSubmitError('Selecione a quantidade de lixo antes de confirmar.');
+      setStep(3);
+      return;
+    }
+
     setSubmitError(null);
     const trimmedObs = observacao.trim();
     createMutation.mutate({
@@ -690,7 +699,7 @@ export function MoradorHomePage() {
       observacao: trimmedObs.length > 0 ? trimmedObs : undefined,
       itens: selectedMaterialIds.map((idTipoLixo) => ({
         idTipoLixo,
-        quantidade: perMaterialVolume[idTipoLixo] ?? defaultVolume,
+        quantidade: (perMaterialVolume[idTipoLixo] ?? defaultVolume) as QuantidadeItem,
       })),
     });
   };
@@ -809,7 +818,7 @@ export function MoradorHomePage() {
               : mapCenter
           }
           selectedTipos={selectedTipos}
-          defaultVolume={defaultVolume}
+          defaultVolume={defaultVolume ?? QuantidadeItem.MEDIO}
           perMaterialVolume={perMaterialVolume}
           observacao={observacao}
           onChangeObservacao={setObservacao}

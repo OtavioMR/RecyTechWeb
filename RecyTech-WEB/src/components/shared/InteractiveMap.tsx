@@ -1,12 +1,12 @@
-import * as maplibregl from 'maplibre-gl';
+﻿import * as maplibregl from 'maplibre-gl';
 import { Crosshair, Loader2, MapPin } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTheme, type ResolvedTheme } from '@/features/theme/ThemeContext';
 
 const DEFAULT_CENTER: [number, number] = [-23.55052, -46.633308];
 
-const LIGHT_STYLE = 'https://tiles.openfreemap.org/styles/liberty';
-const LIGHT_FALLBACK_STYLE = 'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json';
+const LIGHT_STYLE = 'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json';
+const LIGHT_FALLBACK_STYLE = 'https://tiles.openfreemap.org/styles/liberty';
 const DARK_STYLE = 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json';
 
 const RASTER_FALLBACK_STYLE: maplibregl.StyleSpecification = {
@@ -201,7 +201,8 @@ export function InteractiveMap({
 
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-right');
 
-    map.on('error', () => {
+    map.on('error', (ev) => {
+      if ((ev as { tile?: unknown }).tile || (ev as { sourceId?: string }).sourceId) return;
       if (fallbackStageRef.current === 0 && styleThemeRef.current === 'light') {
         fallbackStageRef.current = 1;
         map.setStyle(LIGHT_FALLBACK_STYLE);
@@ -345,3 +346,6 @@ export function InteractiveMap({
     </div>
   );
 }
+
+
+
