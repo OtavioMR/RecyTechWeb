@@ -1,7 +1,25 @@
 import path from 'node:path';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
-import { defineConfig, loadEnv } from 'vite';
+import { defineConfig, loadEnv, type Plugin } from 'vite';
+import { buildMetaCsp, buildSecurityHeaders } from './security-headers';
+
+/** Injeta a CSP no index.html do build: a política viaja com o artefato estático. */
+function cspMetaPlugin(apiUrl: string | undefined): Plugin {
+  return {
+    name: 'recytech-csp-meta',
+    apply: 'build',
+    transformIndexHtml() {
+      return [
+        {
+          tag: 'meta',
+          attrs: { 'http-equiv': 'Content-Security-Policy', content: buildMetaCsp(apiUrl) },
+          injectTo: 'head-prepend',
+        },
+      ];
+    },
+  };
+}
 
 export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
@@ -30,8 +48,10 @@ export default defineConfig(({ command, mode }) => {
     }
   }
 
+  const apiUrl = (env.VITE_API_URL ?? '').trim() || (command === 'serve' ? 'http://localhost:3000' : undefined);
+
   return {
-    plugins: [react(), tailwindcss()],
+    plugins: [react(), tailwindcss(), cspMetaPlugin(apiUrl)],
     resolve: {
       alias: {
         '@': path.resolve(__dirname, './src'),
@@ -42,6 +62,12 @@ export default defineConfig(({ command, mode }) => {
       // defina VITE_DEV_HOST=true (ou um IP/host específico).
       host: env.VITE_DEV_HOST === 'true' ? true : env.VITE_DEV_HOST || 'localhost',
       port: 5173,
+      // Sem CSP no dev: o React Refresh injeta script inline.
+      headers: buildSecurityHeaders(apiUrl, { includeCsp: false }),
+    },
+    // `vite preview` reproduz os headers de produção para validar a CSP localmente.
+    preview: {
+      headers: buildSecurityHeaders(apiUrl),
     },
   };
 });

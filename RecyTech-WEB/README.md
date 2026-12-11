@@ -86,6 +86,16 @@ npm run lint
 npm run preview
 ```
 
+### Publicação (independente de provedor)
+
+O projeto não depende de nenhuma plataforma de hospedagem. O `dist/` é estático e o servidor que o publicar precisa:
+
+1. Responder rotas desconhecidas com `index.html` (fallback de SPA).
+2. Enviar os headers de `buildSecurityHeaders()` em [`security-headers.ts`](security-headers.ts) (`X-Frame-Options`, `frame-ancestors`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`, COOP e HSTS sob HTTPS).
+3. Ficar no **mesmo site** (mesmo domínio registrável) da API, ex.: `app.exemplo.com` + `api.exemplo.com`: a sessão usa cookies `SameSite=Strict`.
+
+A CSP já é injetada como `<meta>` no `index.html` do build (com a origem de `VITE_API_URL`); `npm run preview` aplica todos os headers para validação local.
+
 ---
 
 ## 4. Segurança e Tratamento de Erros
