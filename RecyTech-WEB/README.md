@@ -100,7 +100,7 @@ A CSP já é injetada como `<meta>` no `index.html` do build (com a origem de `V
 
 ## 4. Segurança e Tratamento de Erros
 
-- **Tokens Isolados**: `recytech_user_token` (Morador/Catador) e `recytech_admin_token` (Admin) nunca se misturam. Respostas `401` fora da tela de login disparam `AUTH_EXPIRED_EVENT` no escopo correspondente, limpando cache e sessão automaticamente.
+- **Sessão por cookies HttpOnly**: nenhum token fica em `localStorage`/`sessionStorage`. Morador/Catador e Admin têm cookies e escopos (`X-Auth-Scope`) separados. Em `401` o cliente tenta uma única renovação (`POST /auth/refresh`, compartilhada entre requisições) e, se recusada, dispara `AUTH_EXPIRED_EVENT` limpando cache e sessão. Só resta no storage o flag não sensível `recytech_session_*` (sincronia entre abas).
 - **Rate Limiting (`ThrottlerGuard` 60 req/min)**: O polling ao vivo das telas de acompanhamento e radar usa intervalo de `12s` com `refetchIntervalInBackground: false` e `refetchOnWindowFocus: false`.
 - **Concorrência (`409 Conflict`)**: Quando dois catadores tentam aceitar a mesma coleta simultaneamente, o perdedor recebe feedback informativo e a fila é atualizada imediatamente.
 - **Prevenção de Tela Branca**: `ErrorBoundary` global captura falhas de renderização, e todas as queries possuem `ErrorState` com botão de nova tentativa.
