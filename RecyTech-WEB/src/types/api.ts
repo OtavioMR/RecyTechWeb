@@ -107,6 +107,21 @@ export interface EnderecoUsuario {
   usuario?: Usuario;
 }
 
+/**
+ * Endereço de um pedido. Para catadores, enquanto o pedido ainda não foi aceito
+ * (status `pendente`), o backend omite os campos sensíveis (`null`) e arredonda
+ * latitude/longitude; o endereço completo chega após o aceite.
+ */
+export type EnderecoPedido = Omit<
+  EnderecoUsuario,
+  'logradouro' | 'numero' | 'complemento' | 'cep'
+> & {
+  logradouro: string | null;
+  numero: string | null;
+  complemento: string | null;
+  cep: string | null;
+};
+
 export interface Usuario {
   id: number;
   nomeCompleto: string;
@@ -175,7 +190,7 @@ export interface Pedido {
   canceladoEm: string | null;
   usuario: Usuario;
   catador: Catador | null;
-  endereco: EnderecoUsuario;
+  endereco: EnderecoPedido;
   itens: ItemPedido[];
   recusas?: RecusaPedido[];
 }

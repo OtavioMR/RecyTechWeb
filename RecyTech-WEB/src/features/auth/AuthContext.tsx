@@ -7,6 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { parseApiError } from '@/lib/errors';
 import { AUTH_EXPIRED_EVENT, USER_TOKEN_KEY, type AuthScope } from '@/lib/http';
 import { queryClient } from '@/lib/queryClient';
 import { Role, type AuthenticatedUser, type LoginPayload } from '@/types/api';
@@ -20,6 +21,8 @@ interface AuthContextValue {
   loginCatador: (payload: LoginPayload) => Promise<AuthenticatedUser>;
   logout: () => void;
   refreshSession: () => Promise<void>;
+  /** Verdadeiro quando há token salvo mas não foi possível validar a sessão (rede/429/5xx). */
+  sessionError: boolean;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -33,38 +36,99 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthenticatedUser | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [sessionError, setSessionError] = useState(false);
 
   const clearSession = useCallback(() => {
     localStorage.removeItem(USER_TOKEN_KEY);
     setUser(null);
+    setSessionError(false);
     queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== 'admin' });
   }, []);
 
-  const refreshSession = useCallback(async () => {
-    const token = localStorage.getItem(USER_TOKEN_KEY);
-    if (!token) {
-      setUser(null);
-      setIsLoading(false);
-      return;
-    }
-
-    try {
-      const me = await authService.getMe();
-      if (me.role !== Role.USUARIO && me.role !== Role.CATADOR) {
-        clearSession();
+  const refreshSessionInternal = useCallback(
+    async (signal?: AbortSignal) => {
+      const token = localStorage.getItem(USER_TOKEN_KEY);
+      if (!token) {
+        setUser(null);
+        setSessionError(false);
+        setIsLoading(false);
         return;
       }
-      setUser(me);
-    } catch {
-      clearSession();
-    } finally {
-      setIsLoading(false);
+
+      const BACKOFF_MS = [1000, 2000, 4000];
+      try {
+        for (let attempt = 0; ; attempt += 1) {
+          try {
+            const me = await authService.getMe({ signal });
+            if (signal?.aborted) return;
+            setSessionError(false);
+            if (me.role !== Role.USUARIO && me.role !== Role.CATADOR) {
+              clearSession();
+              return;
+            }
+            setUser(me);
+            return;
+          } catch (err) {
+            // Aborto (reload rápido / desmontagem): não decide nada sobre a sessão.
+            if (signal?.aborted) return;
+
+            // Só encerra a sessão com 401/403 confirmado para o mesmo token enviado.
+            const parsed = parseApiError(err);
+            if (parsed.status === 401 || parsed.status === 403) {
+              if (localStorage.getItem(USER_TOKEN_KEY) === token) {
+                setSessionError(false);
+                clearSession();
+              }
+              return;
+            }
+
+            // Erro transitório (429/5xx/rede/timeout): retenta com backoff mantendo o token.
+            if (attempt >= BACKOFF_MS.length) {
+              setSessionError(true);
+              return;
+            }
+            await new Promise((resolve) => setTimeout(resolve, BACKOFF_MS[attempt]));
+            if (signal?.aborted) return;
+          }
+        }
+      } finally {
+        if (!signal?.aborted) setIsLoading(false);
+      }
+    },
+    [clearSession],
+  );
+
+  const refreshSession = useCallback(async () => {
+    if (localStorage.getItem(USER_TOKEN_KEY)) {
+      setSessionError(false);
+      setIsLoading(true);
     }
-  }, [clearSession]);
+    await refreshSessionInternal();
+  }, [refreshSessionInternal]);
 
   useEffect(() => {
-    void refreshSession();
-  }, [refreshSession]);
+    const controller = new AbortController();
+    void refreshSessionInternal(controller.signal);
+    return () => controller.abort();
+  }, [refreshSessionInternal]);
+
+  // Sincroniza login/logout entre abas (REC-24).
+  useEffect(() => {
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key !== null && event.key !== USER_TOKEN_KEY) return;
+      if (!localStorage.getItem(USER_TOKEN_KEY)) {
+        setUser(null);
+        setSessionError(false);
+        setIsLoading(false);
+        queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== 'admin' });
+        return;
+      }
+      void refreshSessionInternal();
+    };
+
+    window.addEventListener('storage', handleStorage);
+    return () => window.removeEventListener('storage', handleStorage);
+  }, [refreshSessionInternal]);
 
   useEffect(() => {
     const handleExpired = (event: Event) => {
@@ -119,8 +183,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       loginCatador,
       logout,
       refreshSession,
+      sessionError,
     }),
-    [user, isLoading, loginUsuario, loginCatador, logout, refreshSession],
+    [user, isLoading, loginUsuario, loginCatador, logout, refreshSession, sessionError],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

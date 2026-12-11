@@ -8,6 +8,7 @@ import {
   Truck,
   Volume2,
   VolumeX,
+  WifiOff,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
@@ -21,7 +22,7 @@ import { VehicleFormDialog } from '@/features/catador/VehicleFormDialog';
 import { catadorService } from '@/features/catador/catador.service';
 import { useRealtime } from '@/features/realtime/RealtimeContext';
 import { parseApiError, showApiErrorToast } from '@/lib/errors';
-import { formatPhoneInput, formatRelativeWait } from '@/lib/maps';
+import { formatAddressLine, formatPhoneInput, formatRelativeWait } from '@/lib/maps';
 import { LIVE_POLLING_MS } from '@/lib/queryClient';
 import { getVolumeMeta } from '@/lib/volume';
 import { StatusPedido } from '@/types/api';
@@ -40,7 +41,7 @@ const ACTIVE_STATUSES = new Set<StatusPedido>([
  */
 export function CatadorRadarPage() {
   const qc = useQueryClient();
-  const { isConnected, locationSource, soundEnabled, toggleSound, retryGps } = useRealtime();
+  const { isConnected, connectionStatus, locationSource, soundEnabled, toggleSound, retryGps } = useRealtime();
   const [phoneInput, setPhoneInput] = useState('');
   const [vehicleDialogOpen, setVehicleDialogOpen] = useState(false);
 
@@ -153,7 +154,7 @@ export function CatadorRadarPage() {
                 isConnected ? 'bg-emerald animate-pulse' : 'bg-muted',
               ].join(' ')}
             />
-            {isConnected ? 'Ao vivo' : 'Reconectando'}
+            {isConnected ? 'Ao vivo' : connectionStatus === 'offline' ? 'Offline' : 'Reconectando'}
           </span>
 
           {locationSource === 'gps' ? (
@@ -200,6 +201,19 @@ export function CatadorRadarPage() {
           </Button>
         </div>
       </div>
+
+      {connectionStatus === 'offline' && (
+        <div
+          role="status"
+          className="flex items-center gap-2 rounded-xl border border-status-pending-fg/30 bg-status-pending-bg/60 px-4 py-2.5 text-sm font-medium text-status-pending-fg"
+        >
+          <WifiOff className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>
+            Você está offline: novas coletas em tempo real não chegam. Tentando reconectar e
+            sincronizando periodicamente.
+          </span>
+        </div>
+      )}
 
       {/* Checklist de prontidão quando falta telefone ou veículo */}
       {!meQuery.isLoading && meQuery.data && !isReady && (
@@ -342,12 +356,12 @@ export function CatadorRadarPage() {
                       </div>
                       <div className="mt-1 flex items-center gap-2 text-sm text-muted tabular-nums">
                         <UserAvatar
-                          name={pedido.usuario.nomeCompleto}
-                          avatarUrl={pedido.usuario.avatarUrl}
+                          name={pedido.usuario?.nomeCompleto}
+                          avatarUrl={pedido.usuario?.avatarUrl}
                           size="sm"
                         />
                         <span>
-                          Pedido #{pedido.id} • {pedido.usuario.nomeCompleto} •{' '}
+                          Pedido #{pedido.id} • {pedido.usuario?.nomeCompleto ?? 'Morador'} •{' '}
                           {formatRelativeWait(pedido.criadoEm)}
                         </span>
                       </div>
@@ -398,6 +412,12 @@ export function CatadorRadarPage() {
                       </span>
                     ))}
                   </div>
+
+                  <p className="mt-3 border-t border-border pt-3 text-sm text-muted">
+                    {pedido.endereco.logradouro
+                      ? formatAddressLine(pedido.endereco)
+                      : 'Endereço completo liberado após o aceite.'}
+                  </p>
 
                   {pedido.observacao && (
                     <p className="mt-3 border-t border-border pt-3 text-sm text-muted">

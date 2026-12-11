@@ -4,16 +4,36 @@ import { useAdminAuth } from '@/features/admin/AdminAuthContext';
 import { useAuth } from '@/features/auth/AuthContext';
 import { Role, type AdminPermission } from '@/types/api';
 
+function SessionErrorScreen({ onRetry }: { onRetry: () => void }) {
+  return (
+    <div role="alert" className="flex min-h-screen flex-col items-center justify-center gap-4 p-6 text-center">
+      <p className="text-base font-medium text-ink">Não foi possível conectar ao servidor.</p>
+      <button
+        type="button"
+        onClick={onRetry}
+        className="rounded-xl bg-emerald px-4 py-2 text-sm font-semibold text-white transition hover:opacity-90"
+      >
+        Tentar novamente
+      </button>
+    </div>
+  );
+}
+
+
 /**
  * Protege rotas operacionais garantindo que apenas o papel autorizado (`usuario` ou `catador`)
  * acesse seu respectivo workspace, redirecionando acessos cruzados com segurança.
  */
 export function RoleGuard({ allowedRoles }: { allowedRoles: Role[] }) {
-  const { user, isLoading } = useAuth();
+  const { user, isLoading, sessionError, refreshSession } = useAuth();
   const location = useLocation();
 
   if (isLoading) {
     return <WorkspaceShellSkeleton />;
+  }
+
+  if (!user && sessionError) {
+    return <SessionErrorScreen onRetry={() => void refreshSession()} />;
   }
 
   if (!user) {
@@ -34,11 +54,15 @@ export function RoleGuard({ allowedRoles }: { allowedRoles: Role[] }) {
  * e redirecionando usuários não autenticados para `/admin/login`.
  */
 export function AdminGuard() {
-  const { admin, isLoading } = useAdminAuth();
+  const { admin, isLoading, sessionError, refreshAdmin } = useAdminAuth();
   const location = useLocation();
 
   if (isLoading) {
     return <AdminShellSkeleton />;
+  }
+
+  if (!admin && sessionError) {
+    return <SessionErrorScreen onRetry={() => void refreshAdmin()} />;
   }
 
   if (!admin) {

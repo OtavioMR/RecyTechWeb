@@ -12,6 +12,7 @@ import {
 import { io, type Socket } from 'socket.io-client';
 import { toast } from 'sonner';
 import { useAuth } from '@/features/auth/AuthContext';
+import { authService } from '@/features/auth/auth.service';
 import { catadorService } from '@/features/catador/catador.service';
 import { distanceInMeters, getIpLocation } from '@/lib/geocoding';
 import { API_BASE_URL, USER_TOKEN_KEY } from '@/lib/http';
@@ -19,9 +20,11 @@ import { isRadarSoundEnabled, playNewPickupChime, setRadarSoundEnabled } from '@
 import { Role, type Pedido } from '@/types/api';
 
 export type LocationSource = 'gps' | 'ip' | 'unknown';
+export type ConnectionStatus = 'connected' | 'connecting' | 'offline';
 
 interface RealtimeContextValue {
   isConnected: boolean;
+  connectionStatus: ConnectionStatus;
   locationSource: LocationSource;
   soundEnabled: boolean;
   toggleSound: () => void;
@@ -30,6 +33,7 @@ interface RealtimeContextValue {
 
 const RealtimeContext = createContext<RealtimeContextValue>({
   isConnected: false,
+  connectionStatus: 'offline',
   locationSource: 'unknown',
   soundEnabled: true,
   toggleSound: () => undefined,
@@ -59,6 +63,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
   const qc = useQueryClient();
 
   const [isConnected, setIsConnected] = useState(false);
+  const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>('offline');
   const [locationSource, setLocationSource] = useState<LocationSource>('unknown');
   const [soundEnabled, setSoundEnabled] = useState<boolean>(() => isRadarSoundEnabled());
   const [gpsRetryNonce, setGpsRetryNonce] = useState(0);
@@ -121,6 +126,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
       socketRef.current?.disconnect();
       socketRef.current = null;
       setIsConnected(false);
+      setConnectionStatus('offline');
       setLocationSource('unknown');
       persistedInitialRestRef.current = false;
       lastSentLocationRef.current = null;
@@ -137,7 +143,8 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     }
 
     const socket = io(`${API_BASE_URL}/coletas`, {
-      auth: { token },
+      // Função: reavaliada a cada (re)conexão, usando sempre o token atual do storage.
+      auth: (cb) => cb({ token: localStorage.getItem(USER_TOKEN_KEY) }),
       transports: ['websocket', 'polling'],
       reconnection: true,
       reconnectionDelay: 1500,
@@ -145,9 +152,43 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     });
 
     socketRef.current = socket;
+    setConnectionStatus('connecting');
+
+    let disposed = false;
+    let revalidating = false;
+    let retryAttempts = 0;
+    let retryTimer: number | null = null;
+
+    // Revalida a sessão (GET /auth/me) e reconecta se ainda válida. Em 401/403 o interceptor
+    // HTTP limpa o token e o AuthProvider derruba a sessão (efeito acima desconecta o socket).
+    const revalidateAndReconnect = async () => {
+      if (disposed || revalidating || socket.connected) return;
+      revalidating = true;
+      try {
+        await authService.getMe();
+        if (disposed || socket.connected) return;
+        if (localStorage.getItem(USER_TOKEN_KEY)) {
+          socket.connect();
+        }
+      } catch {
+        // 401/403 já tratados pelo interceptor; em falha de rede/5xx tenta de novo com backoff.
+        if (!disposed && localStorage.getItem(USER_TOKEN_KEY) && retryAttempts < 8) {
+          retryAttempts += 1;
+          const delay = Math.min(30_000, 2_000 * 2 ** retryAttempts);
+          retryTimer = window.setTimeout(() => {
+            retryTimer = null;
+            void revalidateAndReconnect();
+          }, delay);
+        }
+      } finally {
+        revalidating = false;
+      }
+    };
 
     socket.on('connect', () => {
+      retryAttempts = 0;
       setIsConnected(true);
+      setConnectionStatus('connected');
       if (lastSentLocationRef.current && user.role === Role.CATADOR) {
         socket.emit('catador:localizacao', {
           latitude: lastSentLocationRef.current.lat,
@@ -164,9 +205,38 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
       }
     });
 
-    socket.on('disconnect', () => {
+    socket.on('disconnect', (reason) => {
       setIsConnected(false);
+      // 'io server disconnect': o servidor encerrou; o cliente NÃO reconecta sozinho.
+      if (reason === 'io server disconnect') {
+        setConnectionStatus('connecting');
+        void revalidateAndReconnect();
+      } else if (reason === 'io client disconnect') {
+        setConnectionStatus('offline');
+      } else {
+        setConnectionStatus('connecting');
+      }
     });
+
+    socket.on('connect_error', () => {
+      setIsConnected(false);
+      // Se o socket.io desistiu de reconectar (ex.: rejeição no handshake), revalida a sessão.
+      if (!socket.active) {
+        setConnectionStatus('offline');
+        void revalidateAndReconnect();
+      } else {
+        setConnectionStatus('connecting');
+      }
+    });
+
+    // Outra aba trocou o token: reconecta o socket com as novas credenciais (REC-24).
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key !== null && event.key !== USER_TOKEN_KEY) return;
+      if (!localStorage.getItem(USER_TOKEN_KEY)) return; // logout: o AuthProvider derruba a sessão
+      socket.disconnect();
+      socket.connect();
+    };
+    window.addEventListener('storage', handleStorage);
 
     if (user.role === Role.CATADOR) {
       socket.on('pedido:novo', (novoPedido: Pedido) => {
@@ -186,7 +256,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
           const distText =
             novoPedido.distanciaKm != null ? ` • ${novoPedido.distanciaKm.toFixed(1)} km` : '';
           toast.info(`Nova coleta em ${novoPedido.endereco.bairro}${distText}`, {
-            description: `${novoPedido.usuario.nomeCompleto} solicitou retirada.`,
+            description: `${novoPedido.usuario?.nomeCompleto ?? 'Um morador'} solicitou retirada.`,
           });
         }
       });
@@ -250,9 +320,13 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     }
 
     return () => {
+      disposed = true;
+      if (retryTimer !== null) window.clearTimeout(retryTimer);
+      window.removeEventListener('storage', handleStorage);
       socket.disconnect();
       socketRef.current = null;
       setIsConnected(false);
+      setConnectionStatus('offline');
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isAuthenticated, user?.id, user?.role, qc]);
@@ -314,12 +388,13 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
   const value = useMemo<RealtimeContextValue>(
     () => ({
       isConnected,
+      connectionStatus,
       locationSource,
       soundEnabled,
       toggleSound,
       retryGps,
     }),
-    [isConnected, locationSource, soundEnabled, toggleSound, retryGps],
+    [isConnected, connectionStatus, locationSource, soundEnabled, toggleSound, retryGps],
   );
 
   return <RealtimeContext.Provider value={value}>{children}</RealtimeContext.Provider>;

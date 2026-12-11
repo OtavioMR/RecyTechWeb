@@ -34,8 +34,8 @@ export const authService = {
     return data;
   },
 
-  async getMe(): Promise<AuthenticatedUser> {
-    const { data } = await apiClient.get<AuthenticatedUser>('/auth/me');
+  async getMe(options?: { signal?: AbortSignal }): Promise<AuthenticatedUser> {
+    const { data } = await apiClient.get<AuthenticatedUser>('/auth/me', { signal: options?.signal });
     return data;
   },
 
@@ -49,8 +49,10 @@ export const authService = {
     return data;
   },
 
-  async getAdminMe(): Promise<AuthenticatedUser> {
-    const { data } = await adminApiClient.get<AuthenticatedUser>('/auth/me');
+  async getAdminMe(options?: { signal?: AbortSignal }): Promise<AuthenticatedUser> {
+    const { data } = await adminApiClient.get<AuthenticatedUser>('/auth/me', {
+      signal: options?.signal,
+    });
     return data;
   },
 };

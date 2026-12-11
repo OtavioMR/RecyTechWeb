@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from 'react';
 import { authService } from '@/features/auth/auth.service';
+import { parseApiError } from '@/lib/errors';
 import { ADMIN_TOKEN_KEY, AUTH_EXPIRED_EVENT, type AuthScope } from '@/lib/http';
 import { queryClient } from '@/lib/queryClient';
 import {
@@ -30,6 +31,8 @@ interface AdminAuthContextValue {
   loginAdmin: (payload: LoginPayload) => Promise<AuthenticatedUser>;
   logout: () => void;
   refreshAdmin: () => Promise<void>;
+  /** Verdadeiro quando há token salvo mas não foi possível validar a sessão (rede/429/5xx). */
+  sessionError: boolean;
 }
 
 const AdminAuthContext = createContext<AdminAuthContextValue | null>(null);
@@ -43,38 +46,99 @@ const AdminAuthContext = createContext<AdminAuthContextValue | null>(null);
 export function AdminAuthProvider({ children }: { children: ReactNode }) {
   const [admin, setAdmin] = useState<AuthenticatedUser | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [sessionError, setSessionError] = useState(false);
 
   const clearAdminSession = useCallback(() => {
     localStorage.removeItem(ADMIN_TOKEN_KEY);
     setAdmin(null);
+    setSessionError(false);
     queryClient.removeQueries({ predicate: (q) => q.queryKey[0] === 'admin' });
   }, []);
 
-  const refreshAdmin = useCallback(async () => {
-    const token = localStorage.getItem(ADMIN_TOKEN_KEY);
-    if (!token) {
-      setAdmin(null);
-      setIsLoading(false);
-      return;
-    }
-
-    try {
-      const me = await authService.getAdminMe();
-      if (me.role !== Role.ADMIN && me.role !== Role.SUPER_ADMIN) {
-        clearAdminSession();
+  const refreshAdminInternal = useCallback(
+    async (signal?: AbortSignal) => {
+      const token = localStorage.getItem(ADMIN_TOKEN_KEY);
+      if (!token) {
+        setAdmin(null);
+        setSessionError(false);
+        setIsLoading(false);
         return;
       }
-      setAdmin(me);
-    } catch {
-      clearAdminSession();
-    } finally {
-      setIsLoading(false);
+
+      const BACKOFF_MS = [1000, 2000, 4000];
+      try {
+        for (let attempt = 0; ; attempt += 1) {
+          try {
+            const me = await authService.getAdminMe({ signal });
+            if (signal?.aborted) return;
+            setSessionError(false);
+            if (me.role !== Role.ADMIN && me.role !== Role.SUPER_ADMIN) {
+              clearAdminSession();
+              return;
+            }
+            setAdmin(me);
+            return;
+          } catch (err) {
+            // Aborto (reload rápido / desmontagem): não decide nada sobre a sessão.
+            if (signal?.aborted) return;
+
+            // Só encerra a sessão com 401/403 confirmado para o mesmo token enviado.
+            const parsed = parseApiError(err);
+            if (parsed.status === 401 || parsed.status === 403) {
+              if (localStorage.getItem(ADMIN_TOKEN_KEY) === token) {
+                setSessionError(false);
+                clearAdminSession();
+              }
+              return;
+            }
+
+            // Erro transitório (429/5xx/rede/timeout): retenta com backoff mantendo o token.
+            if (attempt >= BACKOFF_MS.length) {
+              setSessionError(true);
+              return;
+            }
+            await new Promise((resolve) => setTimeout(resolve, BACKOFF_MS[attempt]));
+            if (signal?.aborted) return;
+          }
+        }
+      } finally {
+        if (!signal?.aborted) setIsLoading(false);
+      }
+    },
+    [clearAdminSession],
+  );
+
+  const refreshAdmin = useCallback(async () => {
+    if (localStorage.getItem(ADMIN_TOKEN_KEY)) {
+      setSessionError(false);
+      setIsLoading(true);
     }
-  }, [clearAdminSession]);
+    await refreshAdminInternal();
+  }, [refreshAdminInternal]);
 
   useEffect(() => {
-    void refreshAdmin();
-  }, [refreshAdmin]);
+    const controller = new AbortController();
+    void refreshAdminInternal(controller.signal);
+    return () => controller.abort();
+  }, [refreshAdminInternal]);
+
+  // Sincroniza login/logout do painel entre abas (REC-24).
+  useEffect(() => {
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key !== null && event.key !== ADMIN_TOKEN_KEY) return;
+      if (!localStorage.getItem(ADMIN_TOKEN_KEY)) {
+        setAdmin(null);
+        setSessionError(false);
+        setIsLoading(false);
+        queryClient.removeQueries({ predicate: (q) => q.queryKey[0] === 'admin' });
+        return;
+      }
+      void refreshAdminInternal();
+    };
+
+    window.addEventListener('storage', handleStorage);
+    return () => window.removeEventListener('storage', handleStorage);
+  }, [refreshAdminInternal]);
 
   useEffect(() => {
     const handleExpired = (event: Event) => {
@@ -145,6 +209,7 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
       loginAdmin,
       logout,
       refreshAdmin,
+      sessionError,
     }),
     [
       admin,
@@ -155,6 +220,7 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
       loginAdmin,
       logout,
       refreshAdmin,
+      sessionError,
     ],
   );
 

@@ -1,4 +1,6 @@
-import { StatusPedido, type EnderecoUsuario } from '@/types/api';
+import { StatusPedido, type EnderecoPedido, type EnderecoUsuario } from '@/types/api';
+
+type EnderecoLike = EnderecoUsuario | EnderecoPedido;
 
 const STATUS_LABELS: Record<StatusPedido, string> = {
   [StatusPedido.PENDENTE]: 'Aguardando catador',
@@ -19,26 +21,42 @@ export function getStatusLabel(status: StatusPedido): string {
 /**
  * Monta uma string legível de endereço para exibição e busca em aplicativos de rota.
  */
-export function formatAddressLine(endereco?: EnderecoUsuario | null): string {
+export function formatAddressLine(endereco?: EnderecoLike | null): string {
   if (!endereco) return 'Endereço não informado';
-  const base = `${endereco.logradouro}, ${endereco.numero}`;
+  const area = `${endereco.bairro}, ${endereco.cidade}/${endereco.estado}`;
+  // Pedido pendente (visão do catador): logradouro/número ocultos até o aceite.
+  if (!endereco.logradouro) return area;
+  const base = endereco.numero ? `${endereco.logradouro}, ${endereco.numero}` : endereco.logradouro;
   const comp = endereco.complemento ? ` (${endereco.complemento})` : '';
-  return `${base}${comp}, ${endereco.bairro}, ${endereco.cidade}/${endereco.estado}`;
+  return `${base}${comp}, ${area}`;
 }
 
 /**
  * Gera deep-link seguro para abrir o endereço de coleta diretamente no Google Maps.
  */
-export function buildGoogleMapsUrl(endereco: EnderecoUsuario): string {
-  const query = `${endereco.logradouro}, ${endereco.numero}, ${endereco.bairro}, ${endereco.cidade} - ${endereco.estado}, ${endereco.cep}`;
+export function buildGoogleMapsUrl(endereco: EnderecoLike): string {
+  const query = [
+    [endereco.logradouro, endereco.numero].filter(Boolean).join(', '),
+    endereco.bairro,
+    `${endereco.cidade} - ${endereco.estado}`,
+    endereco.cep,
+  ]
+    .filter(Boolean)
+    .join(', ');
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
 }
 
 /**
  * Gera deep-link seguro para iniciar navegação no Waze.
  */
-export function buildWazeUrl(endereco: EnderecoUsuario): string {
-  const query = `${endereco.logradouro}, ${endereco.numero}, ${endereco.cidade}, ${endereco.estado}`;
+export function buildWazeUrl(endereco: EnderecoLike): string {
+  const query = [
+    [endereco.logradouro, endereco.numero].filter(Boolean).join(', '),
+    endereco.cidade,
+    endereco.estado,
+  ]
+    .filter(Boolean)
+    .join(', ');
   return `https://waze.com/ul?q=${encodeURIComponent(query)}&navigate=yes`;
 }
 

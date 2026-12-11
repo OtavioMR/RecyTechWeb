@@ -85,13 +85,29 @@ function createPinElement(
   pinBox.style.filter = isDark
     ? 'drop-shadow(0 6px 14px rgba(0, 0, 0, 0.85))'
     : 'drop-shadow(0 5px 10px rgba(0, 0, 0, 0.34))';
-  pinBox.innerHTML = `
-    <svg width="38" height="46" viewBox="0 0 38 46" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <path d="M19 2C9.611 2 2 9.611 2 19c0 12.2 17 25 17 25s17-12.8 17-25C36 9.611 28.389 2 19 2z" fill="${pinColor}" stroke="#FFFFFF" stroke-width="2.5"/>
-      <circle cx="19" cy="18.5" r="7.5" fill="#FFFFFF"/>
-      <circle cx="19" cy="18.5" r="3.5" fill="${pinColor}"/>
-    </svg>
-  `;
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const svgEl = (tag: string, attrs: Record<string, string>) => {
+    const node = document.createElementNS(SVG_NS, tag);
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+    return node;
+  };
+  const svg = svgEl('svg', {
+    width: '38',
+    height: '46',
+    viewBox: '0 0 38 46',
+    fill: 'none',
+  });
+  svg.appendChild(
+    svgEl('path', {
+      d: 'M19 2C9.611 2 2 9.611 2 19c0 12.2 17 25 17 25s17-12.8 17-25C36 9.611 28.389 2 19 2z',
+      fill: pinColor,
+      stroke: '#FFFFFF',
+      'stroke-width': '2.5',
+    }),
+  );
+  svg.appendChild(svgEl('circle', { cx: '19', cy: '18.5', r: '7.5', fill: '#FFFFFF' }));
+  svg.appendChild(svgEl('circle', { cx: '19', cy: '18.5', r: '3.5', fill: pinColor }));
+  pinBox.appendChild(svg);
   wrapper.appendChild(pinBox);
 
   const ground = document.createElement('div');
